@@ -1,8 +1,8 @@
 from setuptools import find_packages, setup
 
 setup(
-    author="Marcin Kurczewski",
-    author_email="rr-@sakuya.pl",
+    author="Laura Kurczewska",
+    author_email="dash@bad.pink",
     name="urwid_readline",
     description=(
         "A textbox edit widget for urwid that supports readline shortcuts"
