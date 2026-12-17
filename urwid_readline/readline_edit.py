@@ -95,6 +95,13 @@ class ReadlineEdit(urwid.Edit):
         self._history: list[str] | None = None
         self._history_pos = 0
         self._history_draft = ""
+        # While ctrl r searches the history: what is typed, the entry
+        # found, and the caption and undo state to go back to.
+        self._search: str | None = None
+        self._search_at = 0
+        self._search_failed = False
+        self._search_caption: Any = ""
+        self._search_undo: UndoState | None = None
         self._vi: ViMode | None = None  # off until enable_vi_mode
         # The size of the last keypress; 30 columns until the first.
         self.size: tuple[int] = (30,)
@@ -135,6 +142,8 @@ class ReadlineEdit(urwid.Edit):
 
     def keypress(self, size: tuple[int], key: str) -> str | None:
         self.size = size
+        if self._search_keypress(key):
+            return None
         if self._vi and self._vi.takes(key):
             return self._vi.keypress(key)
         keys = (self._autocomplete_key, self._autocomplete_key_reverse)
@@ -156,20 +165,19 @@ class ReadlineEdit(urwid.Edit):
         if key in moves:
             return None if moves[key]() else key
 
-        if key in self.keymap:
-            if self.keymap[key] == self.undo:
-                self.keymap[key]()
-            else:
-                with self._capture_undo():
-                    self.keymap[key]()
-            self._invalidate()
-            return None
-        if _is_valid_key(key):
+        command = self.keymap.get(key)
+        if command is None and not _is_valid_key(key):
+            return key
+        if command == self.undo:
+            self.undo()
+        else:
             with self._capture_undo():
-                self._insert_char_at_cursor(key)
-            self._invalidate()
-            return None
-        return key
+                if command:
+                    command()
+                else:
+                    self._insert_char_at_cursor(key)
+        self._invalidate()
+        return None
 
     def _insert_char_at_cursor(self, key: str) -> None:
         if self._max_char and len(self.edit_text) == self._max_char:
@@ -437,6 +445,84 @@ class ReadlineEdit(urwid.Edit):
         else:
             self._recall(self._history[self._history_pos])
         return True
+
+    @property
+    def searching(self) -> bool:
+        """Whether ctrl r is searching the history."""
+        return self._search is not None
+
+    def _start_search(self) -> None:
+        history = self._history or []
+        self._search = ""
+        self._search_failed = False
+        self._search_caption = self.caption
+        self._search_undo = self._make_undo_state()
+        if self._history_pos >= len(history):
+            self._history_draft = self.edit_text
+        self._search_at = min(self._history_pos, len(history))
+        self._show_search()
+
+    def _search_keypress(self, key: str) -> bool:
+        """Takes ctrl r, and every key while searching; False for a key
+        that is no search key, which ends a search and does its own
+        command."""
+        if self._search is None:
+            if key != "ctrl r" or not self._history:
+                return False
+            self._start_search()
+            return True
+        newest = len(self._history or ()) - 1
+        typed = self._search or ""
+        if key == "ctrl r":
+            self._find_search(self._search_at - 1)
+        elif key == "ctrl g":
+            self._end_search(accept=False)
+        elif key in ("backspace", "ctrl h"):
+            self._search = typed[:-1]
+            self._find_search(newest)
+        elif len(key) == 1:
+            self._search = typed + key
+            self._find_search(min(self._search_at, newest))
+        else:
+            self._end_search(accept=True)
+            return False
+        return True
+
+    def _find_search(self, start: int) -> None:
+        """Shows the newest entry from start back that holds the text
+        searched for, or marks the search failed and keeps the line."""
+        history = self._history or []
+        for at in range(start, -1, -1):
+            found = history[at].rfind(self._search or "")
+            if found != -1:
+                self._search_at = at
+                self._search_failed = False
+                self.set_edit_text(history[at])
+                self.set_edit_pos(found)
+                break
+        else:
+            self._search_failed = True
+        self._show_search()
+
+    def _show_search(self) -> None:
+        failed = "failed " if self._search_failed else ""
+        self.set_caption(f"({failed}reverse-i-search)`{self._search}': ")
+
+    def _end_search(self, *, accept: bool) -> None:
+        """Keeps the entry found (accept) or goes back to the line the
+        search started on; either way one undo step from it."""
+        old = self._search_undo
+        self._search = None
+        self._search_undo = None
+        self.set_caption(self._search_caption)
+        if old is None:
+            return
+        if accept:
+            if self._history and self._search_at < len(self._history):
+                self._history_pos = self._search_at
+            self._undo_buffer.push(old, self._make_undo_state())
+        else:
+            self._apply_undo_state(old)
 
     def _recall(self, text: str) -> None:
         with self._capture_undo():

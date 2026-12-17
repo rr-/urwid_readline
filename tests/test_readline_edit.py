@@ -1059,3 +1059,85 @@ def test_vi_normal_mode_passes_other_keys_on() -> None:
     edit.keypress(edit.size, "ctrl a")
     assert edit.edit_pos == 0
     assert edit.vi_normal
+
+
+def searcher(*history: str) -> ReadlineEdit:
+    edit = ReadlineEdit(caption="> ", edit_text="draft", edit_pos=5)
+    edit.enable_history(list(history))
+    return edit
+
+
+def press(edit: ReadlineEdit, *keys: str) -> None:
+    for key in keys:
+        edit.keypress(edit.size, key)
+
+
+def test_ctrl_r_finds_the_newest_entry_with_the_text() -> None:
+    edit = searcher("git status", "ls", "git push", "make")
+    press(edit, "ctrl r", "g", "i")
+    assert edit.searching
+    assert (edit.edit_text, edit.edit_pos) == ("git push", 0)
+    assert edit.caption == "(reverse-i-search)`gi': "
+    press(edit, "ctrl r")
+    assert edit.edit_text == "git status"
+
+
+def test_ctrl_r_marks_a_failed_search_and_keeps_the_line() -> None:
+    edit = searcher("git push", "make")
+    press(edit, "ctrl r", "g", "z")
+    assert edit.edit_text == "git push"
+    assert edit.caption == "(failed reverse-i-search)`gz': "
+    press(edit, "backspace")
+    assert edit.caption == "(reverse-i-search)`g': "
+
+
+def test_ctrl_g_goes_back_to_the_line() -> None:
+    edit = searcher("git push")
+    press(edit, "ctrl r", "g", "ctrl g")
+    assert not edit.searching
+    assert (edit.edit_text, edit.edit_pos, edit.caption) == (
+        "draft",
+        5,
+        "> ",
+    )
+
+
+def test_another_key_takes_the_entry_and_does_its_command() -> None:
+    edit = searcher("git push", "make")
+    press(edit, "ctrl r", "p", "u", "ctrl e")
+    assert not edit.searching
+    assert (edit.edit_text, edit.edit_pos, edit.caption) == (
+        "git push",
+        8,
+        "> ",
+    )
+    assert edit.keypress(edit.size, "enter") == "enter"
+
+
+def test_history_goes_on_from_the_entry_found() -> None:
+    edit = searcher("one", "two", "three")
+    press(edit, "ctrl r", "t", "w", "right")
+    press(edit, "up")
+    assert edit.edit_text == "one"
+    press(edit, "down", "down", "down")
+    assert edit.edit_text == "draft"
+
+
+def test_undo_takes_back_the_whole_search() -> None:
+    edit = searcher("git push")
+    press(edit, "ctrl r", "p", "u", "ctrl e", "ctrl _")
+    assert edit.edit_text == "draft"
+
+
+def test_ctrl_r_is_free_without_history() -> None:
+    edit = ReadlineEdit()
+    assert edit.keypress(edit.size, "ctrl r") == "ctrl r"
+    assert not edit.searching
+
+
+def test_ctrl_r_searches_from_vi_normal_mode() -> None:
+    edit = searcher("git push")
+    edit.enable_vi_mode()
+    press(edit, "esc", "ctrl r", "p", "esc")
+    assert edit.edit_text == "git push"
+    assert edit.vi_normal

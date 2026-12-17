@@ -89,6 +89,11 @@ previous entry, and <kbd>↓</kbd> / <kbd>Ctrl</kbd> + <kbd>N</kbd> on the last
 line the next one, then the line being typed. The application adds each line
 the user enters; empty lines and repeats of the last entry are left out.
 
+<kbd>Ctrl</kbd> + <kbd>R</kbd> searches the history back for what is typed
+next, as in bash: the caption shows the search, <kbd>Ctrl</kbd> + <kbd>R</kbd>
+again finds an older entry, <kbd>Ctrl</kbd> + <kbd>G</kbd> goes back to the line
+as it was, and any other key keeps the entry found and does its own command.
+
 ```python
 edit = ReadlineEdit()
 # Optional: start from, and keep adding to, a list of earlier lines.
