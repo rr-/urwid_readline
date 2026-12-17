@@ -35,11 +35,28 @@ jobs:
             echo "Failed on Python ${failed[*]}"
             exit 1
           fi
-      - name: Test on the oldest urwid in use
-        # zulip-term pins urwid 2.1; tests of newer urwid features skip.
+      - name: Test on every urwid that changes what it does
+        # The Pythons above test the urwid in uv.lock. Older ones take
+        # other paths: 2.1.2 is zulip-term's pin and 2.5.1 pudb's floor;
+        # before 5.1 urwid keeps no kills, before 5.3 no undo history.
         run: |
-          UV_PROJECT_ENVIRONMENT=.venv-old-urwid \
-            uv run --locked --python 3.11 --with urwid==2.1.2 pytest
+          failed=()
+          for urwid in 2.1.2 2.5.1 4.0.0 5.0.0 5.1.0 5.3.0; do
+            echo "::group::urwid $urwid"
+            if UV_PROJECT_ENVIRONMENT=".venv-urwid-$urwid" \
+              uv run --locked --python 3.11 --with "urwid==$urwid" \
+              pytest -p no:cacheprovider; then
+              echo "::endgroup::"
+            else
+              echo "::endgroup::"
+              echo "::error::Tests failed on urwid $urwid"
+              failed+=("$urwid")
+            fi
+          done
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "Failed on urwid ${failed[*]}"
+            exit 1
+          fi
 
   style:
     runs-on: ubuntu-latest
