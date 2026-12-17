@@ -29,6 +29,7 @@ Repository = "https://github.com/rr-/urwid_readline"
 dev = [
     "prek>=0.6.1",
     "pytest>=9.2.0",
+    "ruff>=0.17.7",
 ]
 
 [build-system]
@@ -37,3 +38,53 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-root = ""
+
+[tool.ruff]
+line-length = 79
+target-version = "py311"
+
+[tool.ruff.lint]
+# Rule families are named one by one, never ALL, so that a ruff upgrade
+# turns on no new rules by itself.
+select = [
+    "A",    # flake8-builtins
+    "B",    # flake8-bugbear
+    "C4",   # flake8-comprehensions
+    "E",    # pycodestyle errors
+    "EM",   # flake8-errmsg
+    "ERA",  # eradicate
+    "F",    # pyflakes
+    "FBT",  # flake8-boolean-trap
+    "G",    # flake8-logging-format
+    "I",    # isort
+    "N",    # pep8-naming
+    "ISC",  # flake8-implicit-str-concat
+    "PIE",  # flake8-pie
+    "PL",   # pylint
+    "PT",   # flake8-pytest-style
+    "PTH",  # flake8-use-pathlib
+    "RET",  # flake8-return
+    "RSE",  # flake8-raise
+    "RUF",  # ruff
+    "S",    # flake8-bandit
+    "SIM",  # flake8-simplify
+    "T20",  # flake8-print
+    "TC",   # flake8-type-checking
+    "TRY",  # tryceratops
+    "UP",   # pyupgrade
+    "W",    # pycodestyle warnings
+]
+ignore = [
+    "ISC001",# conflicts with the formatter
+]
+
+[tool.ruff.lint.per-file-ignores]
+"example/**" = [
+    "T201",  # the example prints
+]
+"tests/**" = [
+    "PLR0913",  # parametrized tests take a parameter per column
+    "PLR0917",
+    "PLR2004",  # expected values
+    "S101",  # pytest asserts
+]

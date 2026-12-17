@@ -3,7 +3,7 @@ import pytest
 from urwid_readline import ReadlineEdit
 
 
-@pytest.mark.parametrize("set_pos, end_pos", [(100, 3), (-1, 0)])
+@pytest.mark.parametrize(("set_pos", "end_pos"), [(100, 3), (-1, 0)])
 def test_edit_pos_clamp(set_pos, end_pos):
     edit = ReadlineEdit(edit_text="asd", edit_pos=0)
     assert edit.edit_pos == 0
@@ -12,7 +12,7 @@ def test_edit_pos_clamp(set_pos, end_pos):
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_pos",
+    ("start_text", "start_pos", "end_pos"),
     [("ab", 2, 1), ("ab", 1, 0), ("ab", 0, 0)],
 )
 def test_backward_char(start_text, start_pos, end_pos):
@@ -22,7 +22,7 @@ def test_backward_char(start_text, start_pos, end_pos):
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_pos",
+    ("start_text", "start_pos", "end_pos"),
     [("ab", 0, 1), ("ab", 1, 2), ("ab", 2, 2)],
 )
 def test_forward_char(start_text, start_pos, end_pos):
@@ -32,7 +32,7 @@ def test_forward_char(start_text, start_pos, end_pos):
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_pos",
+    ("start_text", "start_pos", "end_pos"),
     [
         ("ab", 2, 0),
         ("ab", 1, 0),
@@ -51,7 +51,7 @@ def test_beginnining_of_line(start_text, start_pos, end_pos):
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_pos",
+    ("start_text", "start_pos", "end_pos"),
     [
         ("ab", 0, 2),
         ("ab", 1, 2),
@@ -72,7 +72,7 @@ def test_end_of_line(start_text, start_pos, end_pos):
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_pos",
+    ("start_text", "start_pos", "end_pos"),
     [
         ("'x'", 3, 1),
         ("'x'", 2, 1),
@@ -105,7 +105,7 @@ def test_backward_word(start_text, start_pos, end_pos):
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_pos",
+    ("start_text", "start_pos", "end_pos"),
     [
         ("'x'", 0, 1),
         ("'x'", 1, 3),
@@ -137,7 +137,7 @@ def test_forward_word(start_text, start_pos, end_pos):
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_text, end_pos",
+    ("start_text", "start_pos", "end_text", "end_pos"),
     [
         ("abc", 0, "bc", 0),
         ("abc", 1, "ac", 1),
@@ -153,7 +153,7 @@ def test_delete_char(start_text, start_pos, end_text, end_pos):
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_text, end_pos",
+    ("start_text", "start_pos", "end_text", "end_pos"),
     [
         ("abc", 3, "ab", 2),
         ("abc", 2, "ac", 1),
@@ -169,7 +169,7 @@ def test_backward_delete_char(start_text, start_pos, end_text, end_pos):
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_pos",
+    ("start_text", "start_pos", "end_pos"),
     [
         ("ab", 0, 0),
         ("ab", 1, 1),
@@ -189,7 +189,7 @@ def test_previous_line(start_text, start_pos, end_pos):
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_pos",
+    ("start_text", "start_pos", "end_pos"),
     [
         ("ab", 0, 0),
         ("ab", 1, 1),
@@ -216,7 +216,7 @@ def test_clear_screen():
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_text, end_pos",
+    ("start_text", "start_pos", "end_text", "end_pos"),
     [
         ("", 0, "", 0),
         ("ab", 1, "b", 0),
@@ -239,7 +239,7 @@ def test_backward_kill_line(start_text, start_pos, end_text, end_pos):
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_text, end_pos",
+    ("start_text", "start_pos", "end_text", "end_pos"),
     [
         ("", 0, "", 0),
         ("ab", 1, "a", 1),
@@ -262,7 +262,7 @@ def test_forward_kill_line(start_text, start_pos, end_text, end_pos):
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_text, end_pos",
+    ("start_text", "start_pos", "end_text", "end_pos"),
     [
         ("", 0, "", 0),
         ("ab", 1, "", 0),
@@ -297,7 +297,7 @@ def test_kill_whole_line_of_nothing_keeps_the_kills():
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_text, end_pos",
+    ("start_text", "start_pos", "end_text", "end_pos"),
     [
         ("'x'", 3, "'", 1),
         ("'x'", 2, "''", 1),
@@ -331,7 +331,7 @@ def test_backward_kill_word(start_text, start_pos, end_text, end_pos):
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_text, end_pos",
+    ("start_text", "start_pos", "end_text", "end_pos"),
     [
         ("'x'", 1, "'", 1),
         ("'x'", 2, "'x", 2),
@@ -363,7 +363,7 @@ def test_kill_word(start_text, start_pos, end_text, end_pos):
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, end_text, end_pos",
+    ("start_text", "start_pos", "end_text", "end_pos"),
     [
         ("a", 0, "a", 1),
         ("a", 1, "a", 1),
@@ -406,7 +406,7 @@ def completion_func_for_source():
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, source, positions",
+    ("start_text", "start_pos", "source", "positions"),
     [
         (
             "",
@@ -506,7 +506,7 @@ def test_enable_autocomplete(
 
 
 @pytest.mark.parametrize(
-    "start_text, start_pos, edits",
+    ("start_text", "start_pos", "edits"),
     [
         ("", 0, [("forward", "start", 5), ("reverse", "", 0)]),
         (
@@ -557,7 +557,7 @@ def test_enable_autocomplete(
     ],
 )
 @pytest.mark.parametrize(
-    "autocomplete_key, autocomplete_key_reverse",
+    ("autocomplete_key", "autocomplete_key_reverse"),
     [
         (None, None),
         ("tab", "shift tab"),
@@ -617,7 +617,7 @@ def test_enable_autocomplete_clear_state(completion_func_for_source):
 
 
 @pytest.mark.parametrize(
-    "autocomplete_delimiters, word_separator, final_phrase",
+    ("autocomplete_delimiters", "word_separator", "final_phrase"),
     [
         (None, " ", "firstw firstw secondw"),
         (None, ";", "firstw;firstw;secondw"),
@@ -642,9 +642,9 @@ def test_autocomplete_delimiters(
     autocomplete_delimiters,
     word_separator,
     final_phrase,
-    word1="firstw",
-    word2="secondw",
 ):
+    word1 = "firstw"
+    word2 = "secondw"
     phrase = word_separator.join([word1, word2])
     phrase_length = len(phrase)
 
@@ -675,7 +675,7 @@ def test_autocomplete_delimiters(
 
 
 @pytest.mark.parametrize(
-    "keys, expected_edit_pos, expected_text",
+    ("keys", "expected_edit_pos", "expected_text"),
     [
         ([], 0, ""),
         (["F"], 0, ""),
@@ -696,7 +696,14 @@ def test_undo(keys, expected_edit_pos, expected_text):
 
 
 @pytest.mark.parametrize(
-    "paste_buffer, text, max_char, pos, expected_pos, expected_text",
+    (
+        "paste_buffer",
+        "text",
+        "max_char",
+        "pos",
+        "expected_pos",
+        "expected_text",
+    ),
     [
         (["OO"], "F", None, 1, 3, "FOO"),
         (["BOO", "FOO"], "", None, 0, 3, "FOO"),
@@ -714,7 +721,7 @@ def test_paste(paste_buffer, text, max_char, pos, expected_pos, expected_text):
 
 
 @pytest.mark.parametrize(
-    "text, key, max_char, pos, expected_pos, expected_text",
+    ("text", "key", "max_char", "pos", "expected_pos", "expected_text"),
     [
         ("FOAA", "S", None, 4, 5, "FOAAS"),
         ("FOOBAR", "A", 3, 3, 3, "FOO"),

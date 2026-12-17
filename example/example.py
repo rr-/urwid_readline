@@ -5,7 +5,7 @@ import urwid_readline
 
 def unhandled_input(txt, key):
     if key in ("ctrl q", "ctrl Q"):
-        raise urwid.ExitMainLoop()
+        raise urwid.ExitMainLoop
     txt.set_edit_text("unknown key: " + repr(key))
     txt.set_edit_pos(len(txt.edit_text))
 

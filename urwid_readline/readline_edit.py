@@ -6,9 +6,7 @@ import urwid
 
 
 def _is_valid_key(char):
-    return urwid.is_wide_char(char, 0) or (
-        len(char) == 1 and ord(char) >= 32
-    )
+    return urwid.is_wide_char(char, 0) or (len(char) == 1 and char >= " ")
 
 
 class AutocompleteState:
@@ -64,7 +62,7 @@ class ReadlineEdit(urwid.Edit):
         *args,
         word_chars=string.ascii_letters + string.digits + "_",
         max_char=None,
-        **kwargs
+        **kwargs,
     ):
         if max_char and "edit_text" in kwargs:
             kwargs["edit_text"] = kwargs["edit_text"][:max_char]
@@ -119,25 +117,25 @@ class ReadlineEdit(urwid.Edit):
     def keypress(self, size, key):
         self.size = size
         if key == self._autocomplete_key and self._autocomplete_func:
-            self._complete(True)
+            self._complete(cycle_forward=True)
             return None
-        elif key == self._autocomplete_key_reverse and self._autocomplete_func:
-            self._complete(False)
+        if key == self._autocomplete_key_reverse and self._autocomplete_func:
+            self._complete(cycle_forward=False)
             return None
-        else:
-            self._autocomplete_state = None
+        self._autocomplete_state = None
 
-        if key == "right":
-            return None if self.forward_char() else key
-
-        if key == "left":
-            return None if self.backward_char() else key
-
-        if key == "up" or key == "ctrl p":
-            return None if self.previous_line() else key
-
-        if key == "down" or key == "ctrl n":
-            return None if self.next_line() else key
+        # A move that cannot go any further leaves the key to the parent
+        # widget, which may move the focus instead.
+        moves = {
+            "right": self.forward_char,
+            "left": self.backward_char,
+            "up": self.previous_line,
+            "ctrl p": self.previous_line,
+            "down": self.next_line,
+            "ctrl n": self.next_line,
+        }
+        if key in moves:
+            return None if moves[key]() else key
 
         if key in self.keymap:
             if self.keymap[key] == self.undo:
@@ -147,7 +145,7 @@ class ReadlineEdit(urwid.Edit):
                     self.keymap[key]()
             self._invalidate()
             return None
-        elif _is_valid_key(key):
+        if _is_valid_key(key):
             with self._capture_undo():
                 self._insert_char_at_cursor(key)
             self._invalidate()
@@ -186,7 +184,7 @@ class ReadlineEdit(urwid.Edit):
     def undo(self):
         if self._undo_buffer.empty:
             return
-        old_state, new_state = self._undo_buffer.cur
+        old_state, _new_state = self._undo_buffer.cur
         self._undo_buffer.pop()
         self._apply_undo_state(old_state)
 
@@ -259,7 +257,7 @@ class ReadlineEdit(urwid.Edit):
             )
 
     def backward_kill_line(self):
-        for pos in reversed(range(0, self.edit_pos)):
+        for pos in reversed(range(self.edit_pos)):
             if self.edit_text[pos] == "\n":
                 self._paste_buffer.append(
                     self.edit_text[pos + 1 : self.edit_pos]
@@ -326,10 +324,7 @@ class ReadlineEdit(urwid.Edit):
             self.forward_char()
         # Set the position of cursor at the next '\n'.
         for pos in range(self.edit_pos, text_length + 1):
-            if pos == text_length:
-                self.set_edit_pos(pos)
-                return
-            elif self.edit_text[pos] == "\n":
+            if pos == text_length or self.edit_text[pos] == "\n":
                 self.set_edit_pos(pos)
                 return
 
@@ -361,11 +356,13 @@ class ReadlineEdit(urwid.Edit):
     def set_completer_delims(self, delimiters):
         self._autocomplete_delims = delimiters
 
-    def _complete(self, cycle_forward):
+    def _complete(self, *, cycle_forward):
         if self._autocomplete_state:
-            if self._autocomplete_state.num == 0 and not cycle_forward:
-                self._autocomplete_state.num = None
-            elif self._autocomplete_state.num == -1 and cycle_forward:
+            # Past either end of the completions, back to the typed text.
+            num = self._autocomplete_state.num
+            if (num == 0 and not cycle_forward) or (
+                num == -1 and cycle_forward
+            ):
                 self._autocomplete_state.num = None
             else:
                 self._autocomplete_state.num += 1 if cycle_forward else -1
@@ -393,10 +390,7 @@ class ReadlineEdit(urwid.Edit):
                     flags=re.M | re.DOTALL,
                 )
                 prefix = ""
-                if match:
-                    infix = match.group("infix")
-                else:
-                    infix = text_before_caret
+                infix = match.group("infix") if match else text_before_caret
 
             suffix = text_after_caret
 
