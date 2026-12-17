@@ -1,9 +1,24 @@
 from collections.abc import Callable
 
 import pytest
+import urwid
 
 from urwid_readline import ReadlineEdit
 from urwid_readline.readline_edit import Completer
+
+
+def needs_urwid(*features: str) -> pytest.MarkDecorator:
+    """Skips a test on an urwid whose Edit lacks the features: newer
+    attributes, or signals."""
+    missing = [
+        f
+        for f in features
+        if not hasattr(urwid.Edit(), f) and f not in urwid.Edit.signals
+    ]
+    return pytest.mark.skipif(
+        bool(missing), reason=f"this urwid's Edit has no {missing}"
+    )
+
 
 CompleterFactory = Callable[[list[str]], Completer]
 
@@ -763,7 +778,7 @@ def test_paste(
         ("ABCDE", "F", 4, 3, 3, "ABCD"),
     ],
 )
-def test_insert_char_at_cursor(
+def test_typing(
     text: str,
     key: str,
     max_char: int | None,
@@ -772,7 +787,7 @@ def test_insert_char_at_cursor(
     expected_text: str,
 ) -> None:
     edit = ReadlineEdit(edit_text=text, max_char=max_char, edit_pos=pos)
-    edit._insert_char_at_cursor(key)
+    assert edit.keypress(edit.size, key) is None
     assert edit.edit_pos == expected_pos
     assert edit.edit_text == expected_text
 
@@ -1141,3 +1156,57 @@ def test_ctrl_r_searches_from_vi_normal_mode() -> None:
     press(edit, "esc", "ctrl r", "p", "esc")
     assert edit.edit_text == "git push"
     assert edit.vi_normal
+
+
+@needs_urwid("submit", "cancel")
+def test_keys_it_leaves_go_to_urwid() -> None:
+    edit = ReadlineEdit(edit_text="hi")
+    sent: list[tuple[str, str]] = []
+    for name in ("submit", "cancel"):
+        urwid.connect_signal(
+            edit, name, lambda _w, text, n=name: sent.append((n, text))
+        )
+    assert edit.keypress(edit.size, "enter") == "enter"
+    assert edit.keypress(edit.size, "esc") == "esc"
+    assert sent == [("submit", "hi"), ("cancel", "hi")]
+
+
+@needs_urwid("max_length")
+def test_max_length_refuses_a_key_and_cuts_a_paste() -> None:
+    edit = ReadlineEdit(edit_text="ab", max_length=3)
+    edit.keypress(edit.size, "c")
+    assert edit.keypress(edit.size, "d") == "d"
+    edit.keypress(edit.size, "ctrl u")
+    edit.set_edit_text("x")
+    edit.set_edit_pos(1)
+    edit.keypress(edit.size, "ctrl y")
+    assert edit.edit_text == "xab"
+
+
+@needs_urwid("max_length")
+def test_vi_put_stays_within_max_length() -> None:
+    edit = ReadlineEdit(edit_text="ab", edit_pos=0, max_length=4)
+    edit.enable_vi_mode()
+    for key in ("esc", "y", "y", "3", "p"):
+        edit.keypress(edit.size, key)
+    assert edit.edit_text == "aabb"
+
+
+@needs_urwid("overwrite", "allow_tab")
+def test_overwrite_and_allow_tab_work_as_in_urwid() -> None:
+    edit = ReadlineEdit(edit_text="abc", edit_pos=0, allow_tab=True)
+    edit.overwrite = True
+    edit.keypress(edit.size, "x")
+    assert edit.edit_text == "xbc"
+    edit.overwrite = False
+    edit.keypress(edit.size, "tab")
+    assert edit.edit_text.startswith("x ")
+
+
+@needs_urwid("text_completer")
+def test_text_completer_works_without_enable_autocomplete() -> None:
+    edit = ReadlineEdit(
+        edit_text="al", text_completer=lambda _t, _p: [("alpha", 5)]
+    )
+    assert edit.keypress(edit.size, "tab") is None
+    assert edit.edit_text == "alpha"

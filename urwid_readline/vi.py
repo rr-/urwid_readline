@@ -316,7 +316,9 @@ class ViMode:
             return
         if after and self.edit.edit_pos < len(self.edit.edit_text):
             self.edit.set_edit_pos(self.edit.edit_pos + 1)
-        text = self.edit._paste_buffer[-1] * count
+        text = self.edit._fit(self.edit._paste_buffer[-1] * count)
+        if not text:
+            return
         pos = self.edit.edit_pos
         self.edit.set_edit_text(
             self.edit.edit_text[:pos] + text + self.edit.edit_text[pos:]
