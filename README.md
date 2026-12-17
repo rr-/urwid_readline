@@ -14,13 +14,7 @@ directory.
 
 ### Development
 
-Please ensure pull requests pass CI, which requires your code to be formatted
-with `black .` and tests to pass via `pytest`.
-
-Both tools can be installed with the `dev` extra install option; such an
-install from a local git repo reflecting the code (ie. 'editable'), ideally in
-a python virtual environment, can be achieved through a command like
-`python3 -m pip install --editable .[dev]`.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ### Features
 

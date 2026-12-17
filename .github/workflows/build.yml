@@ -35,3 +35,23 @@ jobs:
             echo "Failed on Python ${failed[*]}"
             exit 1
           fi
+
+  style:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+      - name: Run prek
+        run: uv run --locked --python 3.14 prek run -a
+      - name: Check the commit messages
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          for rev in $(git rev-list --no-merges "origin/$BASE..HEAD"); do
+            uv run --locked --python 3.14 tools/check_commit_msg.py --rev "$rev" || failed=1
+          done
+          exit "${failed:-0}"
