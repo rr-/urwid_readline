@@ -3,8 +3,39 @@ from collections.abc import Callable
 import pytest
 import urwid
 
-from urwid_readline import ReadlineEdit
+from urwid_readline import ReadlineEdit, readline_edit
 from urwid_readline.readline_edit import Completer
+
+# The undo history and the kills are urwid's where urwid has them (5 and
+# newer) and the edit's own elsewhere: every test runs on each path this
+# urwid can take, the edit's own forced by turning urwid's off.
+PATHS = ["urwid", "own"] if readline_edit._URWID_UNDO else ["own"]
+
+
+@pytest.fixture(autouse=True, params=PATHS)
+def history_path(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> str:
+    if request.param == "own":
+        monkeypatch.setattr(readline_edit, "_URWID_UNDO", False)
+        monkeypatch.setattr(readline_edit, "_URWID_KILLS", False)
+    return request.param
+
+
+def test_each_path_keeps_history_and_kills_where_it_says(
+    history_path: str,
+) -> None:
+    edit = ReadlineEdit(edit_text="one")
+    edit.keypress(edit.size, "ctrl u")
+    if history_path == "urwid":
+        assert edit.undo_limit == 1000
+        assert edit._paste_buffer is edit.kill_buffer
+    else:
+        assert edit._paste_buffer is edit._own_kills
+        assert edit._undo_buffer.buffer
+    assert edit._paste_buffer == ["one"]
+    assert edit.undo()
+    assert edit.edit_text == "one"
 
 
 def needs_urwid(*features: str) -> pytest.MarkDecorator:
@@ -719,10 +750,11 @@ def test_autocomplete_delimiters(
     [
         ([], 0, ""),
         (["F"], 0, ""),
-        (["F", "O"], 1, "F"),
-        (["F", "O", "O"], 2, "FO"),
+        # A typed run is one step, as in urwid.
+        (["F", "O"], 0, ""),
+        (["F", "O", "O"], 0, ""),
         (["F", "O", "O", "ctrl w"], 3, "FOO"),
-        (["F", "O", "O", "ctrl w", "ctrl _"], 2, "FO"),
+        (["F", "O", "O", "ctrl w", "ctrl _"], 0, ""),
         (["a", "s", "d", "ctrl u", "ctrl u"], 3, "asd"),
     ],
 )
@@ -1210,3 +1242,43 @@ def test_text_completer_works_without_enable_autocomplete() -> None:
     )
     assert edit.keypress(edit.size, "tab") is None
     assert edit.edit_text == "alpha"
+
+
+def test_redo_makes_an_undone_change_again() -> None:
+    edit = ReadlineEdit()
+    for key in ("a", "b", " ", "ctrl w"):
+        edit.keypress(edit.size, key)
+    assert edit.undo()
+    assert edit.edit_text == "ab "
+    assert edit.redo()
+    assert edit.edit_text == ""
+    assert not edit.redo()
+
+
+def test_a_new_change_drops_what_there_was_to_redo() -> None:
+    edit = ReadlineEdit()
+    for key in ("a", "ctrl _", "b"):
+        edit.keypress(edit.size, key)
+    assert not edit.redo()
+    assert edit.edit_text == "b"
+
+
+def test_kills_that_follow_one_another_join() -> None:
+    edit = ReadlineEdit(edit_text="a b c d", edit_pos=5)
+    for key in ("ctrl w", "ctrl w", "ctrl e", "meta b"):
+        edit.keypress(edit.size, key)
+    edit.keypress(edit.size, "ctrl k")  # after a move: a kill of its own
+    assert edit._paste_buffer == ["b c", "d"]
+
+
+@needs_urwid("kill_buffer")
+def test_edits_can_share_urwid_kill_buffer(history_path: str) -> None:
+    if history_path == "own":
+        pytest.skip("only urwid's kill_buffer is shared")
+    kills: list[str] = []
+    first = ReadlineEdit(edit_text="one", kill_buffer=kills)
+    second = ReadlineEdit(kill_buffer=kills)
+    first.keypress(first.size, "ctrl u")
+    second.keypress(second.size, "ctrl y")
+    assert kills == ["one"]
+    assert second.edit_text == "one"

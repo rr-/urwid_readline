@@ -2,7 +2,7 @@ import contextlib
 import re
 import string
 from collections.abc import Callable, Generator
-from typing import Any
+from typing import Any, cast
 
 import urwid
 
@@ -11,6 +11,15 @@ from urwid_readline.vi import ViMode
 # Called with the text to complete and the index of the completion
 # wanted, negative from the end; returns None past the last one.
 Completer = Callable[[str, int], str | None]
+
+
+# urwid 5's Edit keeps an undo history, with redo, and a kill buffer;
+# ReadlineEdit uses them there and keeps its own on older urwid, where
+# they behave the same.
+_URWID_UNDO = hasattr(urwid.Edit, "editing") and hasattr(
+    urwid.Edit, "undo_limit"
+)
+_URWID_KILLS = hasattr(urwid.Edit, "kill_buffer")
 
 
 def _is_valid_key(char: str) -> bool:
@@ -28,13 +37,6 @@ class AutocompleteState:
         self.num: int | None = 0 if cycle_forward else -1
 
 
-class PasteBuffer(list[str]):
-    def append(self, text: str, /) -> None:
-        if not len(text):
-            return
-        super().append(text)
-
-
 class UndoState:
     def __init__(self, edit_pos: int, edit_text: str) -> None:
         self.edit_pos = edit_pos
@@ -42,27 +44,44 @@ class UndoState:
 
 
 class UndoBuffer:
+    """The undo history on an urwid without one: the states before and
+    after each change, and how far undo has gone back."""
+
     def __init__(self) -> None:
         self.pos = 0
-        self.buffer: list[tuple[UndoState, UndoState]] = []
+        self.buffer: list[tuple[UndoState, UndoState, str | None]] = []
 
-    @property
-    def empty(self) -> bool:
-        return self.pos == 0
-
-    @property
-    def cur(self) -> tuple[UndoState, UndoState]:
-        return self.buffer[self.pos - 1]
-
-    def push(self, old_state: UndoState, new_state: UndoState) -> None:
-        self.buffer = self.buffer[: self.pos]
-        if old_state.edit_text != new_state.edit_text:
-            self.buffer.append((old_state, new_state))
+    def push(
+        self, old_state: UndoState, new_state: UndoState, kind: str | None
+    ) -> None:
+        """Adds a change, dropping what there was to redo. A typed
+        character that follows a typed run joins it, as in urwid."""
+        if old_state.edit_text == new_state.edit_text:
+            return
+        del self.buffer[self.pos :]
+        if kind and self.buffer:
+            last_old, last_new, last_kind = self.buffer[-1]
+            if (
+                last_kind == kind
+                and last_new.edit_text == old_state.edit_text
+                and last_new.edit_pos == old_state.edit_pos
+            ):
+                self.buffer[-1] = (last_old, new_state, kind)
+                return
+        self.buffer.append((old_state, new_state, kind))
         self.pos = len(self.buffer)
 
-    def pop(self) -> None:
-        if not self.empty:
-            self.pos -= 1
+    def undo(self) -> UndoState | None:
+        if not self.pos:
+            return None
+        self.pos -= 1
+        return self.buffer[self.pos][0]
+
+    def redo(self) -> UndoState | None:
+        if self.pos == len(self.buffer):
+            return None
+        self.pos += 1
+        return self.buffer[self.pos - 1][1]
 
 
 class ReadlineEdit(urwid.Edit):
@@ -77,6 +96,11 @@ class ReadlineEdit(urwid.Edit):
     ) -> None:
         if max_char and "edit_text" in kwargs:
             kwargs["edit_text"] = kwargs["edit_text"][:max_char]
+        # urwid's undo history and kill buffer are off unless asked for.
+        if _URWID_UNDO:
+            kwargs.setdefault("undo_limit", 1000)
+        if _URWID_KILLS:
+            kwargs.setdefault("kill_buffer", [])
         super().__init__(*args, **kwargs)
         self._word_chars = word_chars
         word_class = "".join(re.escape(ch) for ch in word_chars)
@@ -88,8 +112,16 @@ class ReadlineEdit(urwid.Edit):
         self._autocomplete_key_reverse: str | None = None
         self._autocomplete_delims = " \t\n;"
         self._max_char = max_char
-        self._paste_buffer = PasteBuffer()
+        self._own_kills: list[str] = []
+        # The newest kill while kills follow one another, which the next
+        # joins, and whether this key killed.
+        self._kill_chain: tuple[int, str] | None = None
+        self._killed = False
+        # The undo history on an urwid without one, its open steps and
+        # the kind of the step (typed for a typed character).
         self._undo_buffer = UndoBuffer()
+        self._undo_depth = 0
+        self._undo_step_kind: str | None = None
         # Off until enable_history; _history_pos is len(_history) while
         # editing the line not yet in it, which _history_draft keeps.
         self._history: list[str] | None = None
@@ -141,6 +173,16 @@ class ReadlineEdit(urwid.Edit):
             )
 
     def keypress(self, size: tuple[int], key: str) -> str | None:
+        """Takes a key as one undo step, and ends a run of kills unless
+        it kills too."""
+        self._killed = False
+        with self._capture_undo():
+            passed = self._keypress(size, key)
+        if not self._killed:
+            self._kill_chain = None
+        return passed
+
+    def _keypress(self, size: tuple[int], key: str) -> str | None:
         self.size = size
         if self._search_keypress(key):
             return None
@@ -168,11 +210,7 @@ class ReadlineEdit(urwid.Edit):
         command = self.keymap.get(key)
         if command is None:
             return self._urwid_keypress(size, key)
-        if command == self.undo:
-            self.undo()
-        else:
-            with self._capture_undo():
-                command()
+        command()
         self._invalidate()
         return None
 
@@ -187,8 +225,9 @@ class ReadlineEdit(urwid.Edit):
             and len(self.edit_text) >= self._max_char
         ):
             return None
-        with self._capture_undo():
-            return super().keypress(size, key)
+        if _is_valid_key(key) and not _URWID_UNDO:
+            self._undo_step_kind = "typed"  # urwid 5 joins typed runs itself
+        return super().keypress(size, key)
 
     def clear_screen(self) -> None:
         self.set_edit_pos(0)
@@ -203,18 +242,77 @@ class ReadlineEdit(urwid.Edit):
 
     @contextlib.contextmanager
     def _capture_undo(self) -> Generator[None]:
+        """Makes the changes in its body one undo step: urwid's editing()
+        where urwid keeps the history, else one step of ours. Steps nest;
+        the outermost one counts."""
+        if _URWID_UNDO:
+            with self.editing():
+                yield
+            return
+        if self._undo_depth:
+            self._undo_depth += 1
+            try:
+                yield
+            finally:
+                self._undo_depth -= 1
+            return
         old_state = self._make_undo_state()
-        yield
-        new_state = self._make_undo_state()
-        self._undo_buffer.push(old_state, new_state)
+        self._undo_depth, self._undo_step_kind = 1, None
+        try:
+            yield
+        finally:
+            self._undo_depth = 0
+            self._undo_buffer.push(
+                old_state, self._make_undo_state(), self._undo_step_kind
+            )
 
     def undo(self) -> bool:
-        if self._undo_buffer.empty:
+        """Takes back the last change; False when there is none."""
+        if _URWID_UNDO:
+            return super().undo()
+        if (state := self._undo_buffer.undo()) is None:
             return False
-        old_state, _new_state = self._undo_buffer.cur
-        self._undo_buffer.pop()
-        self._apply_undo_state(old_state)
+        self._apply_undo_state(state)
         return True
+
+    def redo(self) -> bool:
+        """Makes the last change undo took back again; False when there
+        is none."""
+        if _URWID_UNDO:
+            return super().redo()
+        if (state := self._undo_buffer.redo()) is None:
+            return False
+        self._apply_undo_state(state)
+        return True
+
+    @property
+    def _paste_buffer(self) -> list[str]:
+        """The kills: urwid's kill_buffer where urwid has one, which other
+        edits may share, else a list of this edit's own."""
+        kills = self.kill_buffer if _URWID_KILLS else None
+        return self._own_kills if kills is None else cast("list[str]", kills)
+
+    def _kill_text(self, text: str, *, forward: bool) -> None:
+        """Puts killed text into the kills, joined to the newest kill
+        while kills follow one another, as in readline: after it when
+        killed forward, before it when killed backward."""
+        if not text:
+            return
+        kills = self._paste_buffer
+        chain = self._kill_chain
+        if (
+            chain
+            and kills
+            and len(kills) == chain[0]
+            and kills[-1] is chain[1]
+        ):
+            kills[-1] = entry = (
+                kills[-1] + text if forward else text + kills[-1]
+            )
+        else:
+            kills.append(entry := text)
+        self._kill_chain = (len(kills), entry)
+        self._killed = True
 
     def paste(self) -> None:
         # do not paste if empty buffer
@@ -296,8 +394,8 @@ class ReadlineEdit(urwid.Edit):
     def backward_kill_line(self) -> None:
         for pos in reversed(range(self.edit_pos)):
             if self.edit_text[pos] == "\n":
-                self._paste_buffer.append(
-                    self.edit_text[pos + 1 : self.edit_pos]
+                self._kill_text(
+                    self.edit_text[pos + 1 : self.edit_pos], forward=False
                 )
                 self.set_edit_text(
                     self._edit_text[: pos + 1]
@@ -305,33 +403,33 @@ class ReadlineEdit(urwid.Edit):
                 )
                 self.edit_pos = pos + 1
                 return
-        self._paste_buffer.append(self.edit_text[: self.edit_pos])
+        self._kill_text(self.edit_text[: self.edit_pos], forward=False)
         self.set_edit_text(self._edit_text[self.edit_pos :])
         self.edit_pos = 0
 
     def forward_kill_line(self) -> None:
         for pos in range(self.edit_pos, len(self.edit_text)):
             if self.edit_text[pos] == "\n":
-                self._paste_buffer.append(self.edit_text[self.edit_pos : pos])
+                self._kill_text(
+                    self.edit_text[self.edit_pos : pos], forward=True
+                )
                 self.set_edit_text(
                     self._edit_text[: self.edit_pos] + self._edit_text[pos:]
                 )
                 return
-        self._paste_buffer.append(self.edit_text[self.edit_pos :])
+        self._kill_text(self.edit_text[self.edit_pos :], forward=True)
         self.set_edit_text(self._edit_text[: self.edit_pos])
 
     def kill_whole_line(self) -> None:
-        start = len(self._paste_buffer)
+        # The two halves join into one kill, pasted back as a whole.
+        self._kill_chain = None
         self.backward_kill_line()
         self.forward_kill_line()
-        # Both halves of the line are one kill, pasted back as a whole.
-        if killed := self._paste_buffer[start:]:
-            self._paste_buffer[start:] = ["".join(killed)]
 
     def backward_kill_word(self) -> None:
         pos = self._edit_pos
         self.backward_word()
-        self._paste_buffer.append(self._edit_text[self.edit_pos : pos])
+        self._kill_text(self._edit_text[self.edit_pos : pos], forward=False)
         self.set_edit_text(
             self._edit_text[: self._edit_pos] + self._edit_text[pos:]
         )
@@ -339,7 +437,7 @@ class ReadlineEdit(urwid.Edit):
     def kill_word(self) -> None:
         pos = self._edit_pos
         self.forward_word()
-        self._paste_buffer.append(self.edit_text[pos : self.edit_pos])
+        self._kill_text(self.edit_text[pos : self.edit_pos], forward=True)
         self.set_edit_text(
             self._edit_text[0:pos] + self._edit_text[self._edit_pos :]
         )
@@ -515,7 +613,7 @@ class ReadlineEdit(urwid.Edit):
 
     def _end_search(self, *, accept: bool) -> None:
         """Keeps the entry found (accept) or goes back to the line the
-        search started on; either way one undo step from it."""
+        search started on. Each key of the search was an undo step."""
         old = self._search_undo
         self._search = None
         self._search_undo = None
@@ -525,7 +623,6 @@ class ReadlineEdit(urwid.Edit):
         if accept:
             if self._history and self._search_at < len(self._history):
                 self._history_pos = self._search_at
-            self._undo_buffer.push(old, self._make_undo_state())
         else:
             self._apply_undo_state(old)
 
