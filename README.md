@@ -41,4 +41,42 @@ Supported operations:
 | Jump to previous line                                 | <kbd>Ctrl</kbd> + <kbd>P</kbd> / <kbd>↑</kbd> |
 | Jump to next line                                     | <kbd>Ctrl</kbd> + <kbd>N</kbd> / <kbd>↓</kbd> |
 | Clear screen                                          | <kbd>Ctrl</kbd> + <kbd>L</kbd>                |
-| Autocomplete                                          | See examples                                  |
+| Autocomplete                                          | <kbd>Tab</kbd> / <kbd>Shift</kbd> + <kbd>Tab</kbd> |
+
+### Autocomplete
+
+`enable_autocomplete` takes a completer in the style of Python's `readline`
+module: a function of the text to complete and an index, which returns the
+completion at that index, or `None` past the last one. <kbd>Tab</kbd> steps
+forward through the completions, <kbd>Shift</kbd> + <kbd>Tab</kbd> back, and
+stepping past either end brings back the text as typed.
+
+```python
+def complete(text, state):
+    names = [n for n in ("start", "stop", "next") if n.startswith(text)]
+    return names[state] if -len(names) <= state < len(names) else None
+
+
+edit = ReadlineEdit()
+edit.enable_autocomplete(complete)  # or (complete, key=..., key_reverse=...)
+```
+
+The text to complete runs from the last delimiter before the cursor: a space,
+tab, newline or `;` by default, and `set_completer_delims` changes them. To
+complete text that holds spaces, such as full names, set no delimiters: the
+completer then gets everything before the cursor and returns it with the
+completion in place.
+
+```python
+people = ("Jane Doe", "John Roe")
+
+
+def complete_name(text, state):
+    head, at, typed = text.rpartition("@")
+    names = [f"{head}{at}{p}" for p in people if at and p.startswith(typed)]
+    return names[state] if -len(names) <= state < len(names) else None
+
+
+edit.enable_autocomplete(complete_name)
+edit.set_completer_delims("")  # "hi @Jane D" completes to "hi @Jane Doe"
+```
