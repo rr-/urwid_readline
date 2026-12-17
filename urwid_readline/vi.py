@@ -167,7 +167,7 @@ class ViMode:
     def _delete(self, start: int, end: int, *, kill: bool = True) -> None:
         """Cuts start:end to the paste buffer (kill) or copies it there."""
         start, end = min(start, end), max(start, end)
-        self.edit._paste_buffer.append(self.edit.edit_text[start:end])
+        self.edit._kill_text(self.edit.edit_text[start:end], forward=True)
         if kill:
             self.edit.set_edit_text(
                 self.edit.edit_text[:start] + self.edit.edit_text[end:]

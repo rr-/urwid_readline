@@ -1,5 +1,13 @@
 # Unreleased
 
+- Added `redo()`, which makes a change `undo()` took back again
+- Changed undo to take back a run of typed characters at once, as
+  urwid 5 does
+- Changed kills that follow one another, such as `ctrl w` twice, to
+  join into one, as in readline, so `ctrl y` pastes them back together
+- Changed ReadlineEdit to use urwid 5's undo history and `kill_buffer`
+  where urwid has them, so `undo_limit` works and edits can share their
+  kills; on older urwid it keeps its own, which behave the same
 - Fixed enter and esc not sending urwid's `submit` and `cancel`
   signals: keys no readline command takes now go to urwid's `Edit`,
   so `overwrite`, `allow_tab` and `text_completer` work too
