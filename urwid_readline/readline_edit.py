@@ -69,12 +69,9 @@ class ReadlineEdit(urwid.Edit):
         if max_char and "edit_text" in kwargs:
             kwargs["edit_text"] = kwargs["edit_text"][:max_char]
         super().__init__(*args, **kwargs)
-        self._word_regex1 = re.compile(
-            "([%s]+)" % "|".join(re.escape(ch) for ch in word_chars)
-        )
-        self._word_regex2 = re.compile(
-            "([^%s]+)" % "|".join(re.escape(ch) for ch in word_chars)
-        )
+        word_class = "".join(re.escape(ch) for ch in word_chars)
+        self._word_regex1 = re.compile(f"([{word_class}]+)")
+        self._word_regex2 = re.compile(f"([^{word_class}]+)")
         self._autocomplete_state = None
         self._autocomplete_func = None
         self._autocomplete_key = None

@@ -729,3 +729,16 @@ def test_insert_char_at_cursor(
     edit._insert_char_at_cursor(key)
     assert edit.edit_pos == expected_pos
     assert edit.edit_text == expected_text
+
+
+@pytest.mark.parametrize(
+    ("start_text", "start_pos", "end_pos"),
+    [("a|b c", 0, 2), ("a|b", 3, 2)],
+)
+def test_bar_is_not_a_word_char(start_text, start_pos, end_pos):
+    edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
+    if start_pos:
+        edit.backward_word()
+    else:
+        edit.forward_word()
+    assert edit.edit_pos == end_pos
