@@ -1,0 +1,37 @@
+name: Build
+
+on:
+  # Pull requests run through pull_request, so pushes run only for the
+  # default branch.
+  push:
+    branches: [master]
+  workflow_dispatch:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+      - name: Test on every supported Python
+        run: |
+          # The supported Pythons run one after another, each in its own
+          # venv installed from uv.lock.
+          failed=()
+          for version in 3.11 3.12 3.13 3.14 3.15; do
+            echo "::group::Python $version"
+            if UV_PROJECT_ENVIRONMENT=".venv-$version" \
+              uv run --locked --python "$version" pytest; then
+              echo "::endgroup::"
+            else
+              echo "::endgroup::"
+              echo "::error::Tests failed on Python $version"
+              failed+=("$version")
+            fi
+          done
+          if [ ${#failed[@]} -gt 0 ]; then
+            echo "Failed on Python ${failed[*]}"
+            exit 1
+          fi
