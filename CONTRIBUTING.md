@@ -29,6 +29,10 @@ This installs both the pre-commit hooks and the commit-msg hook.
 - One commit does one thing. Split a commit that does several.
 - Every commit stands on its own: the checks pass and the tests are
   green.
+- A change that users notice (a fix, a feature, a dropped Python
+  version, a different return value) adds a line to the Unreleased
+  section of `CHANGELOG.md` in the same commit, in the past tense of
+  the lines below it.
 
 The commit-msg hook (`tools/check_commit_msg.py`) enforces the subject,
 wrapping and trailer rules. CI checks every commit of a pull request
