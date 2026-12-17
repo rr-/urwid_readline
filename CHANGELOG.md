@@ -4,6 +4,7 @@
 - Added the license to the source distribution (#19)
 - Added line history: `enable_history()` and `add_history()`, recalled
   with up and down on the first and the last line (#14)
+- Added reverse history search with ctrl r (#14)
 - Added type annotations, with a `py.typed` marker
 - Added vi mode: `enable_vi_mode()`, with the normal mode motions,
   operators, counts, put and undo (#21)
