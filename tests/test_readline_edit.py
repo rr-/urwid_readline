@@ -1,10 +1,15 @@
+from collections.abc import Callable
+
 import pytest
 
 from urwid_readline import ReadlineEdit
+from urwid_readline.readline_edit import Completer
+
+CompleterFactory = Callable[[list[str]], Completer]
 
 
 @pytest.mark.parametrize(("set_pos", "end_pos"), [(100, 3), (-1, 0)])
-def test_edit_pos_clamp(set_pos, end_pos):
+def test_edit_pos_clamp(set_pos: int, end_pos: int) -> None:
     edit = ReadlineEdit(edit_text="asd", edit_pos=0)
     assert edit.edit_pos == 0
     edit.edit_pos = set_pos
@@ -15,7 +20,7 @@ def test_edit_pos_clamp(set_pos, end_pos):
     ("start_text", "start_pos", "end_pos"),
     [("ab", 2, 1), ("ab", 1, 0), ("ab", 0, 0)],
 )
-def test_backward_char(start_text, start_pos, end_pos):
+def test_backward_char(start_text: str, start_pos: int, end_pos: int) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.backward_char()
     assert edit.edit_pos == end_pos
@@ -25,7 +30,7 @@ def test_backward_char(start_text, start_pos, end_pos):
     ("start_text", "start_pos", "end_pos"),
     [("ab", 0, 1), ("ab", 1, 2), ("ab", 2, 2)],
 )
-def test_forward_char(start_text, start_pos, end_pos):
+def test_forward_char(start_text: str, start_pos: int, end_pos: int) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.forward_char()
     assert edit.edit_pos == end_pos
@@ -44,7 +49,9 @@ def test_forward_char(start_text, start_pos, end_pos):
         ("line 1\nline 2", 0, 0),
     ],
 )
-def test_beginnining_of_line(start_text, start_pos, end_pos):
+def test_beginnining_of_line(
+    start_text: str, start_pos: int, end_pos: int
+) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.beginning_of_line()
     assert edit.edit_pos == end_pos
@@ -65,7 +72,7 @@ def test_beginnining_of_line(start_text, start_pos, end_pos):
         ("line 1\nline 2", 13, 13),
     ],
 )
-def test_end_of_line(start_text, start_pos, end_pos):
+def test_end_of_line(start_text: str, start_pos: int, end_pos: int) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.end_of_line()
     assert edit.edit_pos == end_pos
@@ -98,7 +105,7 @@ def test_end_of_line(start_text, start_pos, end_pos):
         ("xx'xx x", 3, 0),
     ],
 )
-def test_backward_word(start_text, start_pos, end_pos):
+def test_backward_word(start_text: str, start_pos: int, end_pos: int) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.backward_word()
     assert edit.edit_pos == end_pos
@@ -130,7 +137,7 @@ def test_backward_word(start_text, start_pos, end_pos):
         ("xx'xx x", 3, 6),
     ],
 )
-def test_forward_word(start_text, start_pos, end_pos):
+def test_forward_word(start_text: str, start_pos: int, end_pos: int) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.forward_word()
     assert edit.edit_pos == end_pos
@@ -145,7 +152,9 @@ def test_forward_word(start_text, start_pos, end_pos):
         ("abc", 3, "abc", 3),
     ],
 )
-def test_delete_char(start_text, start_pos, end_text, end_pos):
+def test_delete_char(
+    start_text: str, start_pos: int, end_text: str, end_pos: int
+) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.delete_char()
     assert edit.text == end_text
@@ -161,7 +170,9 @@ def test_delete_char(start_text, start_pos, end_text, end_pos):
         ("abc", 0, "abc", 0),
     ],
 )
-def test_backward_delete_char(start_text, start_pos, end_text, end_pos):
+def test_backward_delete_char(
+    start_text: str, start_pos: int, end_text: str, end_pos: int
+) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.backward_delete_char()
     assert edit.text == end_text
@@ -182,7 +193,7 @@ def test_backward_delete_char(start_text, start_pos, end_text, end_pos):
         ("line 1\nline 2", 0, 0),
     ],
 )
-def test_previous_line(start_text, start_pos, end_pos):
+def test_previous_line(start_text: str, start_pos: int, end_pos: int) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.previous_line()
     assert edit.edit_pos == end_pos
@@ -202,13 +213,13 @@ def test_previous_line(start_text, start_pos, end_pos):
         ("line 1\nline 2", 13, 13),
     ],
 )
-def test_next_line(start_text, start_pos, end_pos):
+def test_next_line(start_text: str, start_pos: int, end_pos: int) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.next_line()
     assert edit.edit_pos == end_pos
 
 
-def test_clear_screen():
+def test_clear_screen() -> None:
     edit = ReadlineEdit(edit_text="line 1\nline 2", edit_pos=4)
     edit.clear_screen()
     assert edit.edit_pos == 0
@@ -231,7 +242,9 @@ def test_clear_screen():
         ("line 1\nline 2\nline 3", 13, "line 1\n\nline 3", 7),
     ],
 )
-def test_backward_kill_line(start_text, start_pos, end_text, end_pos):
+def test_backward_kill_line(
+    start_text: str, start_pos: int, end_text: str, end_pos: int
+) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.backward_kill_line()
     assert edit.text == end_text
@@ -254,7 +267,9 @@ def test_backward_kill_line(start_text, start_pos, end_text, end_pos):
         ("line 1\nline 2\nline 3", 13, "line 1\nline 2\nline 3", 13),
     ],
 )
-def test_forward_kill_line(start_text, start_pos, end_text, end_pos):
+def test_forward_kill_line(
+    start_text: str, start_pos: int, end_text: str, end_pos: int
+) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.forward_kill_line()
     assert edit.text == end_text
@@ -275,21 +290,23 @@ def test_forward_kill_line(start_text, start_pos, end_text, end_pos):
         ("line 1\nline 2\nline 3", 13, "line 1\n\nline 3", 7),
     ],
 )
-def test_kill_whole_line(start_text, start_pos, end_text, end_pos):
+def test_kill_whole_line(
+    start_text: str, start_pos: int, end_text: str, end_pos: int
+) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.kill_whole_line()
     assert edit.text == end_text
     assert edit.edit_pos == end_pos
 
 
-def test_kill_whole_line_joins_its_own_kills():
+def test_kill_whole_line_joins_its_own_kills() -> None:
     edit = ReadlineEdit(edit_text="one two", edit_pos=3)
     edit._paste_buffer[:] = ["old 1", "old 2"]
     edit.kill_whole_line()
     assert edit._paste_buffer == ["old 1", "old 2", "one two"]
 
 
-def test_kill_whole_line_of_nothing_keeps_the_kills():
+def test_kill_whole_line_of_nothing_keeps_the_kills() -> None:
     edit = ReadlineEdit(edit_text="", edit_pos=0)
     edit._paste_buffer[:] = ["old"]
     edit.kill_whole_line()
@@ -323,7 +340,9 @@ def test_kill_whole_line_of_nothing_keeps_the_kills():
         ("xx'xx x", 3, "xx x", 0),
     ],
 )
-def test_backward_kill_word(start_text, start_pos, end_text, end_pos):
+def test_backward_kill_word(
+    start_text: str, start_pos: int, end_text: str, end_pos: int
+) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.backward_kill_word()
     assert edit.text == end_text
@@ -355,7 +374,9 @@ def test_backward_kill_word(start_text, start_pos, end_text, end_pos):
         ("xx'xx x", 3, "xx'x", 3),
     ],
 )
-def test_kill_word(start_text, start_pos, end_text, end_pos):
+def test_kill_word(
+    start_text: str, start_pos: int, end_text: str, end_pos: int
+) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.kill_word()
     assert edit.text == end_text
@@ -379,7 +400,9 @@ def test_kill_word(start_text, start_pos, end_text, end_pos):
         ("line 1\nline 2", 13, "line 1\nline2 ", 13),
     ],
 )
-def test_transpose(start_text, start_pos, end_text, end_pos):
+def test_transpose(
+    start_text: str, start_pos: int, end_text: str, end_pos: int
+) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     edit.transpose_chars()
     assert edit.text == end_text
@@ -387,9 +410,9 @@ def test_transpose(start_text, start_pos, end_text, end_pos):
 
 
 @pytest.fixture
-def completion_func_for_source():
-    def _factory(source):
-        def compl(text, state):
+def completion_func_for_source() -> CompleterFactory:
+    def _factory(source: list[str]) -> Completer:
+        def compl(text: str, state: int) -> str | None:
             tmp = (
                 [c for c in source if c and c.startswith(text)]
                 if text
@@ -397,7 +420,7 @@ def completion_func_for_source():
             )
             try:
                 return tmp[state]
-            except (IndexError, TypeError):
+            except IndexError:
                 return None
 
         return compl
@@ -482,13 +505,13 @@ def completion_func_for_source():
 )
 @pytest.mark.parametrize("autocomplete_key", [None, "tab", "ctrl q"])
 def test_enable_autocomplete(
-    completion_func_for_source,
-    start_text,
-    start_pos,
-    source,
-    positions,
-    autocomplete_key,
-):
+    completion_func_for_source: CompleterFactory,
+    start_text: str,
+    start_pos: int,
+    source: list[str],
+    positions: list[tuple[str, int]],
+    autocomplete_key: str | None,
+) -> None:
     keypress = autocomplete_key if autocomplete_key else "tab"
 
     compl = completion_func_for_source(source)
@@ -500,7 +523,7 @@ def test_enable_autocomplete(
     edit.enable_autocomplete(compl, **kwargs)
     for position in positions:
         expected_text, expected_pos = position
-        edit.keypress(None, keypress)
+        edit.keypress(edit.size, keypress)
         assert edit.edit_text == expected_text
         assert edit.edit_pos == expected_pos
 
@@ -565,13 +588,13 @@ def test_enable_autocomplete(
     ],
 )
 def test_enable_autocomplete_reverse(
-    completion_func_for_source,
-    start_text,
-    start_pos,
-    edits,
-    autocomplete_key,
-    autocomplete_key_reverse,
-):
+    completion_func_for_source: CompleterFactory,
+    start_text: str,
+    start_pos: int,
+    edits: list[tuple[str, str, int]],
+    autocomplete_key: str | None,
+    autocomplete_key_reverse: str | None,
+) -> None:
     source = ["start", "stop", "next"]
     keypress = autocomplete_key if autocomplete_key else "tab"
     keypress_reverse = (
@@ -590,15 +613,17 @@ def test_enable_autocomplete_reverse(
 
     for direction, expected_text, expected_pos in edits:
         if direction == "forward":
-            edit.keypress(None, keypress)
+            edit.keypress(edit.size, keypress)
         else:
-            edit.keypress(None, keypress_reverse)
+            edit.keypress(edit.size, keypress_reverse)
 
         assert edit.edit_text == expected_text
         assert edit.edit_pos == expected_pos
 
 
-def test_enable_autocomplete_clear_state(completion_func_for_source):
+def test_enable_autocomplete_clear_state(
+    completion_func_for_source: CompleterFactory,
+) -> None:
     source = ["start", "stop", "next"]
 
     compl = completion_func_for_source(source)
@@ -638,11 +663,11 @@ def test_enable_autocomplete_clear_state(completion_func_for_source):
     ],
 )
 def test_autocomplete_delimiters(
-    completion_func_for_source,
-    autocomplete_delimiters,
-    word_separator,
-    final_phrase,
-):
+    completion_func_for_source: CompleterFactory,
+    autocomplete_delimiters: str | None,
+    word_separator: str,
+    final_phrase: str,
+) -> None:
     word1 = "firstw"
     word2 = "secondw"
     phrase = word_separator.join([word1, word2])
@@ -686,7 +711,9 @@ def test_autocomplete_delimiters(
         (["a", "s", "d", "ctrl u", "ctrl u"], 3, "asd"),
     ],
 )
-def test_undo(keys, expected_edit_pos, expected_text):
+def test_undo(
+    keys: list[str], expected_edit_pos: int, expected_text: str
+) -> None:
     edit = ReadlineEdit()
     for key in keys:
         edit.keypress(edit.size, key)
@@ -712,7 +739,14 @@ def test_undo(keys, expected_edit_pos, expected_text):
         (["FOOBAR"], "BAR", 3, 0, 0, "BAR"),
     ],
 )
-def test_paste(paste_buffer, text, max_char, pos, expected_pos, expected_text):
+def test_paste(
+    paste_buffer: list[str],
+    text: str,
+    max_char: int | None,
+    pos: int,
+    expected_pos: int,
+    expected_text: str,
+) -> None:
     edit = ReadlineEdit(edit_text=text, max_char=max_char, edit_pos=pos)
     edit._paste_buffer[:] = paste_buffer
     edit.paste()
@@ -730,8 +764,13 @@ def test_paste(paste_buffer, text, max_char, pos, expected_pos, expected_text):
     ],
 )
 def test_insert_char_at_cursor(
-    text, key, max_char, pos, expected_pos, expected_text
-):
+    text: str,
+    key: str,
+    max_char: int | None,
+    pos: int,
+    expected_pos: int,
+    expected_text: str,
+) -> None:
     edit = ReadlineEdit(edit_text=text, max_char=max_char, edit_pos=pos)
     edit._insert_char_at_cursor(key)
     assert edit.edit_pos == expected_pos
@@ -742,7 +781,9 @@ def test_insert_char_at_cursor(
     ("start_text", "start_pos", "end_pos"),
     [("a|b c", 0, 2), ("a|b", 3, 2)],
 )
-def test_bar_is_not_a_word_char(start_text, start_pos, end_pos):
+def test_bar_is_not_a_word_char(
+    start_text: str, start_pos: int, end_pos: int
+) -> None:
     edit = ReadlineEdit(edit_text=start_text, edit_pos=start_pos)
     if start_pos:
         edit.backward_word()

@@ -1,55 +1,64 @@
 import contextlib
 import re
 import string
+from collections.abc import Callable, Generator
+from typing import Any
 
 import urwid
 
+# Called with the text to complete and the index of the completion
+# wanted, negative from the end; returns None past the last one.
+Completer = Callable[[str, int], str | None]
 
-def _is_valid_key(char):
+
+def _is_valid_key(char: str) -> bool:
     return urwid.is_wide_char(char, 0) or (len(char) == 1 and char >= " ")
 
 
 class AutocompleteState:
-    def __init__(self, prefix, infix, suffix, cycle_forward):
+    def __init__(
+        self, prefix: str, infix: str, suffix: str, *, cycle_forward: bool
+    ) -> None:
         self.prefix = prefix
         self.infix = infix
         self.suffix = suffix
-        self.num = 0 if cycle_forward else -1
+        # None once cycled past either end, back to the typed text.
+        self.num: int | None = 0 if cycle_forward else -1
 
 
-class PasteBuffer(list):
-    def append(self, text):
+class PasteBuffer(list[str]):
+    def append(self, text: str, /) -> None:
         if not len(text):
             return
         super().append(text)
 
 
 class UndoState:
-    def __init__(self, edit_pos, edit_text):
+    def __init__(self, edit_pos: int, edit_text: str) -> None:
         self.edit_pos = edit_pos
         self.edit_text = edit_text
 
 
 class UndoBuffer:
-    def __init__(self):
+    def __init__(self) -> None:
         self.pos = 0
-        self.buffer = []
+        self.buffer: list[tuple[UndoState, UndoState]] = []
 
     @property
-    def empty(self):
+    def empty(self) -> bool:
         return self.pos == 0
 
     @property
-    def cur(self):
+    def cur(self) -> tuple[UndoState, UndoState]:
         return self.buffer[self.pos - 1]
 
-    def push(self, old_state, new_state):
+    def push(self, old_state: UndoState, new_state: UndoState) -> None:
         self.buffer = self.buffer[: self.pos]
         if old_state.edit_text != new_state.edit_text:
             self.buffer.append((old_state, new_state))
         self.pos = len(self.buffer)
 
-    def pop(self):
+    def pop(self) -> None:
         if not self.empty:
             self.pos -= 1
 
@@ -59,28 +68,29 @@ class ReadlineEdit(urwid.Edit):
 
     def __init__(
         self,
-        *args,
-        word_chars=string.ascii_letters + string.digits + "_",
-        max_char=None,
-        **kwargs,
-    ):
+        *args: Any,  # noqa: ANN401 - passed on to urwid.Edit
+        word_chars: str = string.ascii_letters + string.digits + "_",
+        max_char: int | None = None,
+        **kwargs: Any,  # noqa: ANN401
+    ) -> None:
         if max_char and "edit_text" in kwargs:
             kwargs["edit_text"] = kwargs["edit_text"][:max_char]
         super().__init__(*args, **kwargs)
         word_class = "".join(re.escape(ch) for ch in word_chars)
         self._word_regex1 = re.compile(f"([{word_class}]+)")
         self._word_regex2 = re.compile(f"([^{word_class}]+)")
-        self._autocomplete_state = None
-        self._autocomplete_func = None
-        self._autocomplete_key = None
-        self._autocomplete_key_reverse = None
+        self._autocomplete_state: AutocompleteState | None = None
+        self._autocomplete_func: Completer | None = None
+        self._autocomplete_key: str | None = None
+        self._autocomplete_key_reverse: str | None = None
         self._autocomplete_delims = " \t\n;"
         self._max_char = max_char
         self._paste_buffer = PasteBuffer()
         self._undo_buffer = UndoBuffer()
-        self.size = (30,)  # SET MAXCOL DEFAULT VALUE
+        # The size of the last keypress; 30 columns until the first.
+        self.size: tuple[int] = (30,)
 
-        self.keymap = {
+        self.keymap: dict[str, Callable[[], object]] = {
             "ctrl f": self.forward_char,
             "ctrl b": self.backward_char,
             "ctrl a": self.beginning_of_line,
@@ -114,7 +124,7 @@ class ReadlineEdit(urwid.Edit):
                 }
             )
 
-    def keypress(self, size, key):
+    def keypress(self, size: tuple[int], key: str) -> str | None:
         self.size = size
         if key == self._autocomplete_key and self._autocomplete_func:
             self._complete(cycle_forward=True)
@@ -126,7 +136,7 @@ class ReadlineEdit(urwid.Edit):
 
         # A move that cannot go any further leaves the key to the parent
         # widget, which may move the focus instead.
-        moves = {
+        moves: dict[str, Callable[[], bool]] = {
             "right": self.forward_char,
             "left": self.backward_char,
             "up": self.previous_line,
@@ -152,7 +162,7 @@ class ReadlineEdit(urwid.Edit):
             return None
         return key
 
-    def _insert_char_at_cursor(self, key):
+    def _insert_char_at_cursor(self, key: str) -> None:
         if self._max_char and len(self.edit_text) == self._max_char:
             return
 
@@ -163,32 +173,33 @@ class ReadlineEdit(urwid.Edit):
         )
         self.set_edit_pos(self._edit_pos + 1)
 
-    def clear_screen(self):
+    def clear_screen(self) -> None:
         self.set_edit_pos(0)
         self.set_edit_text("")
 
-    def _make_undo_state(self):
+    def _make_undo_state(self) -> UndoState:
         return UndoState(self.edit_pos, self.edit_text)
 
-    def _apply_undo_state(self, state):
+    def _apply_undo_state(self, state: UndoState) -> None:
         self.set_edit_text(state.edit_text)
         self.set_edit_pos(state.edit_pos)
 
     @contextlib.contextmanager
-    def _capture_undo(self):
+    def _capture_undo(self) -> Generator[None]:
         old_state = self._make_undo_state()
         yield
         new_state = self._make_undo_state()
         self._undo_buffer.push(old_state, new_state)
 
-    def undo(self):
+    def undo(self) -> bool:
         if self._undo_buffer.empty:
-            return
+            return False
         old_state, _new_state = self._undo_buffer.cur
         self._undo_buffer.pop()
         self._apply_undo_state(old_state)
+        return True
 
-    def paste(self):
+    def paste(self) -> None:
         # do not paste if empty buffer
         if not len(self._paste_buffer):
             return
@@ -205,27 +216,31 @@ class ReadlineEdit(urwid.Edit):
         )
         self.set_edit_pos(self.edit_pos + len(text))
 
-    def previous_line(self):
-        x, y = self.get_cursor_coords(self.size)
+    def previous_line(self) -> bool:
+        if (coords := self.get_cursor_coords(self.size)) is None:
+            return False
+        x, y = coords
         return self.move_cursor_to_coords(self.size, x, y - 1)
 
-    def next_line(self):
-        x, y = self.get_cursor_coords(self.size)
+    def next_line(self) -> bool:
+        if (coords := self.get_cursor_coords(self.size)) is None:
+            return False
+        x, y = coords
         return self.move_cursor_to_coords(self.size, x, y + 1)
 
-    def backward_char(self):
+    def backward_char(self) -> bool:
         if self._edit_pos > 0:
             self.set_edit_pos(self._edit_pos - 1)
             return True
         return False
 
-    def forward_char(self):
+    def forward_char(self) -> bool:
         if self._edit_pos < len(self._edit_text):
             self.set_edit_pos(self._edit_pos + 1)
             return True
         return False
 
-    def backward_word(self):
+    def backward_word(self) -> None:
         for match in self._word_regex1.finditer(
             self._edit_text[0 : self._edit_pos][::-1]
         ):
@@ -233,7 +248,7 @@ class ReadlineEdit(urwid.Edit):
             return
         self.set_edit_pos(0)
 
-    def forward_word(self):
+    def forward_word(self) -> None:
         for match in self._word_regex2.finditer(
             self._edit_text[self._edit_pos :]
         ):
@@ -241,14 +256,14 @@ class ReadlineEdit(urwid.Edit):
             return
         self.set_edit_pos(len(self._edit_text))
 
-    def delete_char(self):
+    def delete_char(self) -> None:
         if self._edit_pos < len(self._edit_text):
             self.set_edit_text(
                 self._edit_text[0 : self._edit_pos]
                 + self._edit_text[self._edit_pos + 1 :]
             )
 
-    def backward_delete_char(self):
+    def backward_delete_char(self) -> None:
         if self._edit_pos > 0:
             self.set_edit_pos(self._edit_pos - 1)
             self.set_edit_text(
@@ -256,7 +271,7 @@ class ReadlineEdit(urwid.Edit):
                 + self._edit_text[self._edit_pos + 1 :]
             )
 
-    def backward_kill_line(self):
+    def backward_kill_line(self) -> None:
         for pos in reversed(range(self.edit_pos)):
             if self.edit_text[pos] == "\n":
                 self._paste_buffer.append(
@@ -272,7 +287,7 @@ class ReadlineEdit(urwid.Edit):
         self.set_edit_text(self._edit_text[self.edit_pos :])
         self.edit_pos = 0
 
-    def forward_kill_line(self):
+    def forward_kill_line(self) -> None:
         for pos in range(self.edit_pos, len(self.edit_text)):
             if self.edit_text[pos] == "\n":
                 self._paste_buffer.append(self.edit_text[self.edit_pos : pos])
@@ -283,7 +298,7 @@ class ReadlineEdit(urwid.Edit):
         self._paste_buffer.append(self.edit_text[self.edit_pos :])
         self.set_edit_text(self._edit_text[: self.edit_pos])
 
-    def kill_whole_line(self):
+    def kill_whole_line(self) -> None:
         start = len(self._paste_buffer)
         self.backward_kill_line()
         self.forward_kill_line()
@@ -291,7 +306,7 @@ class ReadlineEdit(urwid.Edit):
         if killed := self._paste_buffer[start:]:
             self._paste_buffer[start:] = ["".join(killed)]
 
-    def backward_kill_word(self):
+    def backward_kill_word(self) -> None:
         pos = self._edit_pos
         self.backward_word()
         self._paste_buffer.append(self._edit_text[self.edit_pos : pos])
@@ -299,7 +314,7 @@ class ReadlineEdit(urwid.Edit):
             self._edit_text[: self._edit_pos] + self._edit_text[pos:]
         )
 
-    def kill_word(self):
+    def kill_word(self) -> None:
         pos = self._edit_pos
         self.forward_word()
         self._paste_buffer.append(self.edit_text[pos : self.edit_pos])
@@ -308,13 +323,15 @@ class ReadlineEdit(urwid.Edit):
         )
         self.set_edit_pos(pos)
 
-    def beginning_of_line(self):
-        x, y = self.get_cursor_coords(self.size)
+    def beginning_of_line(self) -> None:
+        if (coords := self.get_cursor_coords(self.size)) is None:
+            return
+        x, y = coords
         if x == 0 and y > 0:
             y -= 1
         self.move_cursor_to_coords(self.size, 0, y)
 
-    def end_of_line(self):
+    def end_of_line(self) -> None:
         text_length = len(self.edit_text)
         # Move one character forward if at the end of a line.
         if (
@@ -328,11 +345,14 @@ class ReadlineEdit(urwid.Edit):
                 self.set_edit_pos(pos)
                 return
 
-    def transpose_chars(self):
-        x, y = self.get_cursor_coords(self.size)
-        x = max(2, x + 1)
-        self.move_cursor_to_coords(self.size, x, y)
-        x, y = self.get_cursor_coords(self.size)
+    def transpose_chars(self) -> None:
+        if (coords := self.get_cursor_coords(self.size)) is None:
+            return
+        x, y = coords
+        self.move_cursor_to_coords(self.size, max(2, x + 1), y)
+        if (coords := self.get_cursor_coords(self.size)) is None:
+            return
+        x, y = coords
         if x == 1:
             # Don't transpose in case of single character
             return
@@ -343,29 +363,37 @@ class ReadlineEdit(urwid.Edit):
             + self._edit_text[self._edit_pos :]
         )
 
-    def insert_new_line(self):
+    def insert_new_line(self) -> None:
         if self.multiline:
             self.insert_text("\n")
 
-    def enable_autocomplete(self, func, key="tab", key_reverse="shift tab"):
+    def enable_autocomplete(
+        self,
+        func: Completer,
+        key: str = "tab",
+        key_reverse: str = "shift tab",
+    ) -> None:
         self._autocomplete_func = func
         self._autocomplete_key = key
         self._autocomplete_key_reverse = key_reverse
         self._autocomplete_state = None
 
-    def set_completer_delims(self, delimiters):
+    def set_completer_delims(self, delimiters: str) -> None:
         self._autocomplete_delims = delimiters
 
-    def _complete(self, *, cycle_forward):
-        if self._autocomplete_state:
+    def _complete(self, *, cycle_forward: bool) -> None:
+        func = self._autocomplete_func
+        if func is None:
+            return
+        state = self._autocomplete_state
+        if state is not None and state.num is not None:
             # Past either end of the completions, back to the typed text.
-            num = self._autocomplete_state.num
-            if (num == 0 and not cycle_forward) or (
-                num == -1 and cycle_forward
+            if (state.num == 0 and not cycle_forward) or (
+                state.num == -1 and cycle_forward
             ):
-                self._autocomplete_state.num = None
+                state.num = None
             else:
-                self._autocomplete_state.num += 1 if cycle_forward else -1
+                state.num += 1 if cycle_forward else -1
         else:
             text_before_caret = self.edit_text[0 : self.edit_pos]
             text_after_caret = self.edit_text[self.edit_pos :]
@@ -394,16 +422,17 @@ class ReadlineEdit(urwid.Edit):
 
             suffix = text_after_caret
 
-            self._autocomplete_state = AutocompleteState(
-                prefix, infix, suffix, cycle_forward
+            state = AutocompleteState(
+                prefix, infix, suffix, cycle_forward=cycle_forward
             )
+            self._autocomplete_state = state
 
-        state = self._autocomplete_state
-
-        match = self._autocomplete_func(state.infix, state.num)
-        if not match:
-            match = state.infix
+        completion = (
+            None if state.num is None else func(state.infix, state.num)
+        )
+        if not completion:
+            completion = state.infix
             self._autocomplete_state = None
 
-        self.edit_text = state.prefix + match + state.suffix
-        self.edit_pos = len(state.prefix) + len(match)
+        self.edit_text = state.prefix + completion + state.suffix
+        self.edit_pos = len(state.prefix) + len(completion)
