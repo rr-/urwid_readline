@@ -35,6 +35,11 @@ jobs:
             echo "Failed on Python ${failed[*]}"
             exit 1
           fi
+      - name: Test on the oldest urwid in use
+        # zulip-term pins urwid 2.1; tests of newer urwid features skip.
+        run: |
+          UV_PROJECT_ENVIRONMENT=.venv-old-urwid \
+            uv run --locked --python 3.11 --with urwid==2.1.2 pytest
 
   style:
     runs-on: ubuntu-latest
