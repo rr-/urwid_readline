@@ -282,6 +282,20 @@ def test_kill_whole_line(start_text, start_pos, end_text, end_pos):
     assert edit.edit_pos == end_pos
 
 
+def test_kill_whole_line_joins_its_own_kills():
+    edit = ReadlineEdit(edit_text="one two", edit_pos=3)
+    edit._paste_buffer[:] = ["old 1", "old 2"]
+    edit.kill_whole_line()
+    assert edit._paste_buffer == ["old 1", "old 2", "one two"]
+
+
+def test_kill_whole_line_of_nothing_keeps_the_kills():
+    edit = ReadlineEdit(edit_text="", edit_pos=0)
+    edit._paste_buffer[:] = ["old"]
+    edit.kill_whole_line()
+    assert edit._paste_buffer == ["old"]
+
+
 @pytest.mark.parametrize(
     "start_text, start_pos, end_text, end_pos",
     [
