@@ -1,6 +1,6 @@
 [project]
 name = "urwid_readline"
-version = "0.15.1"
+version = "0.16.0"
 description = "A textbox edit widget for urwid that supports readline shortcuts"
 authors = [{ name = "Laura Kurczewska", email = "dash@bad.pink" }]
 license = "MIT"

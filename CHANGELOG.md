@@ -1,4 +1,4 @@
-# Unreleased
+# 0.16.0 (2026-12-17)
 
 - Added a wheel to the releases (#26)
 - Added the license to the source distribution (#19)
