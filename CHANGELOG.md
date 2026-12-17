@@ -1,4 +1,4 @@
-# Unreleased
+# 0.17.0 (2026-12-17)
 
 - Added `redo()`, which makes a change `undo()` took back again
 - Changed undo to take back a run of typed characters at once, as
