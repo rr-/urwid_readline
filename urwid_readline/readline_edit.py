@@ -289,12 +289,12 @@ class ReadlineEdit(urwid.Edit):
         self.set_edit_text(self._edit_text[: self.edit_pos])
 
     def kill_whole_line(self):
-        buffer_length = len(self._paste_buffer)
+        start = len(self._paste_buffer)
         self.backward_kill_line()
         self.forward_kill_line()
-        if len(self._paste_buffer) - buffer_length == 2:
-            # if text was added from both forward and backward kill
-            self._paste_buffer[:2] = ["".join(self._paste_buffer[:2])]
+        # Both halves of the line are one kill, pasted back as a whole.
+        if killed := self._paste_buffer[start:]:
+            self._paste_buffer[start:] = ["".join(killed)]
 
     def backward_kill_word(self):
         pos = self._edit_pos
