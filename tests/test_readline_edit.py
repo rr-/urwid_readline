@@ -809,3 +809,59 @@ def test_completes_text_with_spaces_without_delimiters() -> None:
     edit.keypress(edit.size, "tab")
     assert edit.edit_text == "hi @Jane Doe"
     assert edit.edit_pos == len("hi @Jane Doe")
+
+
+def test_up_and_down_leave_the_key_without_history() -> None:
+    edit = ReadlineEdit(edit_text="typed", edit_pos=5)
+    assert edit.keypress(edit.size, "up") == "up"
+    assert edit.keypress(edit.size, "down") == "down"
+    assert edit.edit_text == "typed"
+
+
+@pytest.mark.parametrize(
+    ("up", "down"), [("up", "down"), ("ctrl p", "ctrl n")]
+)
+def test_history_steps_back_and_forth_to_the_draft(up: str, down: str) -> None:
+    edit = ReadlineEdit()
+    edit.add_history("first")
+    edit.add_history("second")
+    edit.set_edit_text("draft")
+    edit.set_edit_pos(2)
+    assert edit.keypress(edit.size, up) is None
+    assert (edit.edit_text, edit.edit_pos) == ("second", 6)
+    assert edit.keypress(edit.size, up) is None
+    assert edit.edit_text == "first"
+    assert edit.keypress(edit.size, up) == up  # the oldest
+    assert edit.edit_text == "first"
+    assert edit.keypress(edit.size, down) is None
+    assert edit.edit_text == "second"
+    assert edit.keypress(edit.size, down) is None
+    assert (edit.edit_text, edit.edit_pos) == ("draft", 5)
+    assert edit.keypress(edit.size, down) == down  # past the newest
+
+
+def test_history_skips_empty_and_repeated_lines() -> None:
+    shared = ["old"]
+    edit = ReadlineEdit()
+    edit.enable_history(shared)
+    for text in ("", "new", "new", "old"):
+        edit.add_history(text)
+    assert shared == ["old", "new", "old"]
+
+
+def test_history_waits_for_the_first_and_last_line() -> None:
+    edit = ReadlineEdit(edit_text="one\ntwo", edit_pos=7, multiline=True)
+    edit.add_history("before")
+    edit.keypress(edit.size, "up")
+    assert (edit.edit_text, edit.edit_pos) == ("one\ntwo", 3)
+    edit.keypress(edit.size, "up")
+    assert edit.edit_text == "before"
+
+
+def test_undo_takes_back_a_recalled_line() -> None:
+    edit = ReadlineEdit()
+    edit.add_history("before")
+    edit.set_edit_text("draft")
+    edit.keypress(edit.size, "up")
+    edit.keypress(edit.size, "ctrl _")
+    assert edit.edit_text == "draft"
