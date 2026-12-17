@@ -27,6 +27,7 @@ Repository = "https://github.com/rr-/urwid_readline"
 
 [dependency-groups]
 dev = [
+    "prek>=0.6.1",
     "pytest>=9.2.0",
 ]
 
