@@ -4,7 +4,7 @@ on:
   # Pull requests run through pull_request, so pushes run only for the
   # default branch.
   push:
-    branches: [master]
+    branches: [main]
   workflow_dispatch:
   pull_request:
 
