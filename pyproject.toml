@@ -19,6 +19,7 @@ classifiers = [
     "Programming Language :: Python :: 3.15",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Software Development :: Widget Sets",
+    "Typing :: Typed",
 ]
 dependencies = ["urwid"]
 
@@ -30,6 +31,7 @@ dev = [
     "prek>=0.6.1",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
+    "ty>=1.5.0",
 ]
 
 [build-system]
@@ -48,6 +50,7 @@ target-version = "py311"
 # turns on no new rules by itself.
 select = [
     "A",    # flake8-builtins
+    "ANN",  # flake8-annotations
     "B",    # flake8-bugbear
     "C4",   # flake8-comprehensions
     "E",    # pycodestyle errors
@@ -88,3 +91,9 @@ ignore = [
     "PLR2004",  # expected values
     "S101",  # pytest asserts
 ]
+
+[tool.ty.environment]
+python-version = "3.11"
+
+[tool.ty.terminal]
+error-on-warning = true
