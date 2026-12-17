@@ -790,3 +790,22 @@ def test_bar_is_not_a_word_char(
     else:
         edit.forward_word()
     assert edit.edit_pos == end_pos
+
+
+def test_completes_text_with_spaces_without_delimiters() -> None:
+    # #13: zulip-terminal completes full names after an @.
+    people = ("Jane Doe", "John Roe")
+
+    def complete_name(text: str, state: int) -> str | None:
+        head, at, typed = text.rpartition("@")
+        names = [
+            f"{head}{at}{p}" for p in people if at and p.startswith(typed)
+        ]
+        return names[state] if -len(names) <= state < len(names) else None
+
+    edit = ReadlineEdit(edit_text="hi @Jane D", edit_pos=10)
+    edit.enable_autocomplete(complete_name)
+    edit.set_completer_delims("")
+    edit.keypress(edit.size, "tab")
+    assert edit.edit_text == "hi @Jane Doe"
+    assert edit.edit_pos == len("hi @Jane Doe")
