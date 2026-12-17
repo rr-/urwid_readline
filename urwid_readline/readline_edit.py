@@ -166,29 +166,29 @@ class ReadlineEdit(urwid.Edit):
             return None if moves[key]() else key
 
         command = self.keymap.get(key)
-        if command is None and not _is_valid_key(key):
-            return key
+        if command is None:
+            return self._urwid_keypress(size, key)
         if command == self.undo:
             self.undo()
         else:
             with self._capture_undo():
-                if command:
-                    command()
-                else:
-                    self._insert_char_at_cursor(key)
+                command()
         self._invalidate()
         return None
 
-    def _insert_char_at_cursor(self, key: str) -> None:
-        if self._max_char and len(self.edit_text) == self._max_char:
-            return
-
-        self.set_edit_text(
-            self._edit_text[0 : self._edit_pos]
-            + key
-            + self._edit_text[self._edit_pos :]
-        )
-        self.set_edit_pos(self._edit_pos + 1)
+    def _urwid_keypress(self, size: tuple[int], key: str) -> str | None:
+        """Leaves a key no readline command takes to urwid's Edit, which
+        types it (with overwrite, max_length and selection as urwid has
+        them), sends submit and cancel, and inserts a tab or completes
+        with allow_tab and text_completer where urwid has them."""
+        if (
+            self._max_char
+            and _is_valid_key(key)
+            and len(self.edit_text) >= self._max_char
+        ):
+            return None
+        with self._capture_undo():
+            return super().keypress(size, key)
 
     def clear_screen(self) -> None:
         self.set_edit_pos(0)
@@ -221,10 +221,7 @@ class ReadlineEdit(urwid.Edit):
         if not len(self._paste_buffer):
             return
 
-        text = self._paste_buffer[-1]
-        if self._max_char:
-            chars_left = self._max_char - len(self.edit_text)
-            text = text[:chars_left]
+        text = self._fit(self._paste_buffer[-1])
 
         self.set_edit_text(
             self.edit_text[: self.edit_pos]
@@ -232,6 +229,14 @@ class ReadlineEdit(urwid.Edit):
             + self.edit_text[self.edit_pos :]
         )
         self.set_edit_pos(self.edit_pos + len(text))
+
+    def _fit(self, text: str) -> str:
+        """As much of text as the edit has room for: max_char, and
+        urwid's max_length where urwid has it, limit its length."""
+        limits = [self._max_char, getattr(self, "max_length", None)]
+        if not (limits := [n for n in limits if n]):
+            return text
+        return text[: max(min(limits) - len(self.edit_text), 0)]
 
     def previous_line(self) -> bool:
         if (coords := self.get_cursor_coords(self.size)) is None:

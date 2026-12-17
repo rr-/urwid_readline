@@ -1,3 +1,11 @@
+# Unreleased
+
+- Fixed enter and esc not sending urwid's `submit` and `cancel`
+  signals: keys no readline command takes now go to urwid's `Edit`,
+  so `overwrite`, `allow_tab` and `text_completer` work too
+- Fixed typing or pasting past urwid's `max_length` raising
+  `ValueError`: a key that does not fit is returned, and a paste is cut
+
 # 0.16.0 (2026-12-17)
 
 - Added a wheel to the releases (#26)
