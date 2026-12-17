@@ -865,3 +865,197 @@ def test_undo_takes_back_a_recalled_line() -> None:
     edit.keypress(edit.size, "up")
     edit.keypress(edit.size, "ctrl _")
     assert edit.edit_text == "draft"
+
+
+def vi(text: str, pos: int, keys: str) -> ReadlineEdit:
+    """A vi mode edit of text, put in normal mode at pos, after keys
+    (space separated; "␣" for a space)."""
+    edit = ReadlineEdit(edit_text=text, edit_pos=pos)
+    edit.enable_vi_mode()
+    edit.keypress(edit.size, "esc")
+    edit.set_edit_pos(pos)
+    for key in keys.split():
+        edit.keypress(edit.size, " " if key == "␣" else key)
+    return edit
+
+
+def test_vi_mode_is_off_by_default() -> None:
+    edit = ReadlineEdit(edit_text="ab", edit_pos=2)
+    assert edit.keypress(edit.size, "esc") == "esc"
+    edit.keypress(edit.size, "x")
+    assert edit.edit_text == "abx"
+    assert not edit.vi_normal
+
+
+def test_vi_esc_steps_back_and_letters_stop_typing() -> None:
+    edit = ReadlineEdit(edit_text="ab", edit_pos=2)
+    edit.enable_vi_mode()
+    edit.keypress(edit.size, "esc")
+    assert edit.vi_normal
+    assert edit.edit_pos == 1
+    edit.keypress(edit.size, "z")  # unbound: nothing happens
+    assert edit.edit_text == "ab"
+    edit.keypress(edit.size, "i")
+    assert not edit.vi_normal
+    edit.keypress(edit.size, "z")
+    assert edit.edit_text == "azb"
+
+
+@pytest.mark.parametrize(
+    ("pos", "keys", "end_pos"),
+    [
+        (0, "w", 4),
+        (0, "2 w", 7),
+        (4, "w", 7),  # bar.baz: the . is a word of its own, as in vi
+        (7, "w", 8),
+        (0, "e", 2),
+        (0, "e e", 6),
+        (9, "b", 8),
+        (8, "b", 7),
+        (8, "b b", 4),
+        (8, "0", 0),
+        (8, "$", 14),  # the last character, as in vi
+        (5, "h", 4),
+        (5, "3 l", 8),
+    ],
+)
+def test_vi_motions(pos: int, keys: str, end_pos: int) -> None:
+    assert vi("foo bar.baz qux", pos, keys).edit_pos == end_pos
+
+
+@pytest.mark.parametrize(
+    ("pos", "keys", "end_pos"),
+    [
+        (0, "f ,", 1),
+        (0, "2 f ,", 3),
+        (0, "f , ;", 3),
+        (0, "f , ; ,", 1),
+        (0, "t ,", 0),
+        (0, "t , ;", 2),  # ; skips the , that t stopped before
+        (0, "t , ; ;", 4),
+        (6, "F ,", 5),
+        (6, "T ,", 6),
+        (6, "T , ;", 4),
+        (6, "2 F ,", 3),
+        (0, "f z", 0),  # no z on the line: no move
+        (0, "f , esc l", 2),  # esc cancels the f, l still moves
+    ],
+)
+def test_vi_find_motions(pos: int, keys: str, end_pos: int) -> None:
+    assert vi("a,b,c,d", pos, keys).edit_pos == end_pos
+
+
+@pytest.mark.parametrize(
+    ("pos", "keys", "end_text"),
+    [
+        (0, "d f c", ",d"),
+        (0, "d t c", "c,d"),
+        (0, "2 d f ,", "c,d"),
+        (0, "d 2 f ,", "c,d"),
+        (6, "d F b", "a,d"),
+        (6, "d T b", "a,bd"),
+        (0, "d f z", "a,b,c,d"),  # nothing to find: nothing deleted
+        (0, "f , d ;", "ac,d"),
+    ],
+)
+def test_vi_operators_take_find_motions(
+    pos: int, keys: str, end_text: str
+) -> None:
+    assert vi("a,b,c,d", pos, keys).edit_text == end_text
+
+
+def test_vi_change_to_a_char() -> None:
+    edit = vi("a,b,c,d", 0, "c 2 f , X")
+    assert (edit.edit_text, edit.vi_normal) == ("Xc,d", False)
+
+
+def test_vi_caret_skips_the_indent() -> None:
+    assert vi("   ab", 4, "^").edit_pos == 3
+
+
+@pytest.mark.parametrize(
+    ("text", "pos", "keys", "end_text", "end_pos"),
+    [
+        ("foo bar baz", 4, "d w", "foo baz", 4),
+        ("foo bar baz", 4, "d 2 w", "foo ", 3),
+        ("foo bar baz", 4, "2 d w", "foo ", 3),
+        ("a b c d e", 0, "2 d 2 w", "e", 0),
+        ("foo bar baz", 4, "d e", "foo  baz", 4),
+        ("foo bar baz", 4, "d b", "bar baz", 0),
+        ("foo bar baz", 4, "d $", "foo ", 3),
+        ("foo bar baz", 4, "D", "foo ", 3),
+        ("foo bar baz", 4, "d 0", "bar baz", 0),
+        ("foo bar baz", 4, "d d", "", 0),
+        ("foo bar baz", 4, "x", "foo ar baz", 4),
+        ("foo bar baz", 4, "3 x", "foo  baz", 4),
+        ("foo bar baz", 4, "X", "foobar baz", 3),
+        ("foo bar baz", 4, "r z", "foo zar baz", 4),
+    ],
+)
+def test_vi_deletes(
+    text: str, pos: int, keys: str, end_text: str, end_pos: int
+) -> None:
+    edit = vi(text, pos, keys)
+    assert (edit.edit_text, edit.edit_pos) == (end_text, end_pos)
+    assert edit.vi_normal
+
+
+@pytest.mark.parametrize(
+    ("keys", "end_text"),
+    [
+        ("c w", "foo X baz"),
+        ("c e", "foo X baz"),
+        ("c $", "foo X"),
+        ("C", "foo X"),
+        ("s", "foo Xar baz"),
+        ("S", "X"),
+        ("c c", "X"),
+        ("i", "foo Xbar baz"),
+        ("a", "foo bXar baz"),
+        ("I", "Xfoo bar baz"),
+        ("A", "foo bar bazX"),
+    ],
+)
+def test_vi_changes_and_inserts(keys: str, end_text: str) -> None:
+    edit = vi("foo bar baz", 4, keys + " X")
+    assert edit.edit_text == end_text
+    assert not edit.vi_normal
+
+
+def test_vi_cw_on_a_space_changes_the_space() -> None:
+    assert vi("foo  bar", 3, "c w X").edit_text == "fooX bar"
+
+
+def test_vi_yank_and_put() -> None:
+    edit = vi("foo bar", 0, "y w $ p")
+    assert edit.edit_text == "foo barfoo "
+    edit = vi("foo bar", 4, "y e 0 P")
+    assert (edit.edit_text, edit.edit_pos) == ("barfoo bar", 2)
+    edit = vi("ab", 0, "x 3 p")
+    assert edit.edit_text == "baaa"
+
+
+def test_vi_undo_takes_back_a_command() -> None:
+    edit = vi("foo bar", 4, "d w")
+    edit.keypress(edit.size, "u")
+    assert edit.edit_text == "foo bar"
+
+
+def test_vi_j_and_k_walk_the_history() -> None:
+    edit = ReadlineEdit()
+    edit.enable_vi_mode()
+    edit.add_history("first")
+    edit.add_history("second")
+    for key in ("esc", "k", "k"):
+        edit.keypress(edit.size, key)
+    assert edit.edit_text == "first"
+    edit.keypress(edit.size, "j")
+    assert edit.edit_text == "second"
+
+
+def test_vi_normal_mode_passes_other_keys_on() -> None:
+    edit = vi("foo", 2, "")
+    assert edit.keypress(edit.size, "enter") == "enter"
+    edit.keypress(edit.size, "ctrl a")
+    assert edit.edit_pos == 0
+    assert edit.vi_normal

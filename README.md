@@ -99,3 +99,26 @@ def entered(text):
     edit.add_history(text)
     edit.set_edit_text("")
 ```
+
+### vi mode
+
+`enable_vi_mode` turns on vi editing. The edit starts in insert mode, where
+the keys above work as without it; <kbd>Esc</kbd> switches to normal mode,
+where letters are commands and type nothing. `vi_normal` says which mode it is
+in, for an application that shows it.
+
+| Normal mode                                    | Keys                                             |
+| ---------------------------------------------- | ------------------------------------------------ |
+| Move by character, word, to the line start/end | `h` `l` `w` `b` `e` `0` `^` `$`                  |
+| To a character on the line, and again, back    | `f` `t` `F` `T` and the character; `;` `,`       |
+| Previous / next line, then history             | `k` `j`                                          |
+| Back to insert mode                            | `i` `a` `I` `A`                                  |
+| Delete, change, yank to a motion, or the line  | `d` `c` `y` and a motion; `dd` `cc` `yy`         |
+| Delete or change a character, or to line end   | `x` `X` `s` `D` `C` `S`                          |
+| Replace the character under the cursor         | `r` and the new character                        |
+| Paste after / before the cursor                | `p` `P`                                          |
+| Undo                                           | `u`                                              |
+
+A count before a command repeats it, as in `3x` or `d2w`. Keys that are no
+vi command, such as <kbd>Enter</kbd> or <kbd>Ctrl</kbd> + <kbd>A</kbd>, act as
+in insert mode.

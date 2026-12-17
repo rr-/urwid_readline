@@ -6,6 +6,8 @@ from typing import Any
 
 import urwid
 
+from urwid_readline.vi import ViMode
+
 # Called with the text to complete and the index of the completion
 # wanted, negative from the end; returns None past the last one.
 Completer = Callable[[str, int], str | None]
@@ -76,6 +78,7 @@ class ReadlineEdit(urwid.Edit):
         if max_char and "edit_text" in kwargs:
             kwargs["edit_text"] = kwargs["edit_text"][:max_char]
         super().__init__(*args, **kwargs)
+        self._word_chars = word_chars
         word_class = "".join(re.escape(ch) for ch in word_chars)
         self._word_regex1 = re.compile(f"([{word_class}]+)")
         self._word_regex2 = re.compile(f"([^{word_class}]+)")
@@ -92,6 +95,7 @@ class ReadlineEdit(urwid.Edit):
         self._history: list[str] | None = None
         self._history_pos = 0
         self._history_draft = ""
+        self._vi: ViMode | None = None  # off until enable_vi_mode
         # The size of the last keypress; 30 columns until the first.
         self.size: tuple[int] = (30,)
 
@@ -131,11 +135,11 @@ class ReadlineEdit(urwid.Edit):
 
     def keypress(self, size: tuple[int], key: str) -> str | None:
         self.size = size
-        if key == self._autocomplete_key and self._autocomplete_func:
-            self._complete(cycle_forward=True)
-            return None
-        if key == self._autocomplete_key_reverse and self._autocomplete_func:
-            self._complete(cycle_forward=False)
+        if self._vi and self._vi.takes(key):
+            return self._vi.keypress(key)
+        keys = (self._autocomplete_key, self._autocomplete_key_reverse)
+        if self._autocomplete_func and key in keys:
+            self._complete(cycle_forward=key == self._autocomplete_key)
             return None
         self._autocomplete_state = None
 
@@ -497,3 +501,15 @@ class ReadlineEdit(urwid.Edit):
 
         self.edit_text = state.prefix + completion + state.suffix
         self.edit_pos = len(state.prefix) + len(completion)
+
+    # vi mode
+
+    @property
+    def vi_normal(self) -> bool:
+        """Whether vi mode is on and in normal (command) mode."""
+        return self._vi is not None and self._vi.normal
+
+    def enable_vi_mode(self) -> None:
+        """Turns on vi editing: the keys edit as without it (insert mode)
+        until esc switches to normal mode, where letters are commands."""
+        self._vi = ViMode(self, self._word_chars)
