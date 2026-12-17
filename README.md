@@ -80,3 +80,22 @@ def complete_name(text, state):
 edit.enable_autocomplete(complete_name)
 edit.set_completer_delims("")  # "hi @Jane D" completes to "hi @Jane Doe"
 ```
+
+### History
+
+History is off until `enable_history` or the first `add_history`. Then
+<kbd>↑</kbd> / <kbd>Ctrl</kbd> + <kbd>P</kbd> on the first line recalls the
+previous entry, and <kbd>↓</kbd> / <kbd>Ctrl</kbd> + <kbd>N</kbd> on the last
+line the next one, then the line being typed. The application adds each line
+the user enters; empty lines and repeats of the last entry are left out.
+
+```python
+edit = ReadlineEdit()
+# Optional: start from, and keep adding to, a list of earlier lines.
+edit.enable_history(saved_lines)
+
+
+def entered(text):
+    edit.add_history(text)
+    edit.set_edit_text("")
+```

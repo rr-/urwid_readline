@@ -87,6 +87,11 @@ class ReadlineEdit(urwid.Edit):
         self._max_char = max_char
         self._paste_buffer = PasteBuffer()
         self._undo_buffer = UndoBuffer()
+        # Off until enable_history; _history_pos is len(_history) while
+        # editing the line not yet in it, which _history_draft keeps.
+        self._history: list[str] | None = None
+        self._history_pos = 0
+        self._history_draft = ""
         # The size of the last keypress; 30 columns until the first.
         self.size: tuple[int] = (30,)
 
@@ -139,10 +144,10 @@ class ReadlineEdit(urwid.Edit):
         moves: dict[str, Callable[[], bool]] = {
             "right": self.forward_char,
             "left": self.backward_char,
-            "up": self.previous_line,
-            "ctrl p": self.previous_line,
-            "down": self.next_line,
-            "ctrl n": self.next_line,
+            "up": self._up,
+            "ctrl p": self._up,
+            "down": self._down,
+            "ctrl n": self._down,
         }
         if key in moves:
             return None if moves[key]() else key
@@ -377,6 +382,62 @@ class ReadlineEdit(urwid.Edit):
         self._autocomplete_key = key
         self._autocomplete_key_reverse = key_reverse
         self._autocomplete_state = None
+
+    def _up(self) -> bool:
+        return self.previous_line() or self.previous_history()
+
+    def _down(self) -> bool:
+        return self.next_line() or self.next_history()
+
+    def enable_history(self, history: list[str] | None = None) -> None:
+        """Lets up and down, on the first and the last line, step through
+        history: the list given, which the widget then shares, or a new
+        one. add_history adds the lines entered."""
+        self._history = history if history is not None else []
+        self._history_pos = len(self._history)
+        self._history_draft = ""
+
+    def add_history(self, text: str) -> None:
+        """Adds an entered line to the history, turning it on if it is
+        off, and starts the next line past its end. An empty line and a
+        repeat of the last one are not added."""
+        if self._history is None:
+            self._history = []
+        history = self._history
+        if text and (not history or history[-1] != text):
+            history.append(text)
+        self._history_pos = len(history)
+        self._history_draft = ""
+
+    def previous_history(self) -> bool:
+        """Recalls the history entry before the one shown; False at the
+        oldest, or with history off."""
+        if not self._history or self._history_pos == 0:
+            return False
+        if self._history_pos >= len(self._history):
+            self._history_draft = self.edit_text
+            self._history_pos = len(self._history)
+        self._history_pos -= 1
+        self._recall(self._history[self._history_pos])
+        return True
+
+    def next_history(self) -> bool:
+        """Recalls the history entry after the one shown, and past the
+        newest the line being typed before; False there, or with history
+        off."""
+        if self._history is None or self._history_pos >= len(self._history):
+            return False
+        self._history_pos += 1
+        if self._history_pos == len(self._history):
+            self._recall(self._history_draft)
+        else:
+            self._recall(self._history[self._history_pos])
+        return True
+
+    def _recall(self, text: str) -> None:
+        with self._capture_undo():
+            self.set_edit_text(text)
+            self.set_edit_pos(len(text))
 
     def set_completer_delims(self, delimiters: str) -> None:
         self._autocomplete_delims = delimiters

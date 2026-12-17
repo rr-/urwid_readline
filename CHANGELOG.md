@@ -2,6 +2,8 @@
 
 - Added a wheel to the releases (#26)
 - Added the license to the source distribution (#19)
+- Added line history: `enable_history()` and `add_history()`, recalled
+  with up and down on the first and the last line (#14)
 - Added type annotations, with a `py.typed` marker
 - Changed `undo()` to return whether it changed the text, as urwid's
   own `Edit.undo()` does
